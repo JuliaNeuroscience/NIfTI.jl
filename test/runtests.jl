@@ -186,3 +186,9 @@ end
     @test_throws ErrorException NIVolume(zeros(2, 2); orientation=zeros(Float32, 4, 4))
     @test NIVolume(zeros(2, 2); orientation=Float32[1 0 0 0; 0 1 0 0; 0 0 1 0]).header.srow_x == (1, 0, 0, 0)
 end
+
+@testset "extension codes" begin
+    @test NIfTI.ecode(NIfTI.NIfTIExtension(Int32(44), UInt8[])) === :MRS
+    @test NIfTI.ecode_to_int(:MRS) === Int32(44)
+    @test NIfTI.ecode(NIfTI.NIfTIExtension(Int32(40), UInt8[])) === :Matlab
+end
