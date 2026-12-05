@@ -147,10 +147,12 @@ end
 define_packed(NIfTI2Header)
 
 # Fields that NIfTI-2 dropped (data_type, db_name, extents, session_error, regular, glmax, glmin)
-# are lost; the magic and header size are those of NIfTI-2
+# are lost; the magic and header size are those of NIfTI-2, and vox_offset moves
+# by the difference of the header sizes
 NIfTI2Header(h::NIfTI1Header) = NIfTI2Header(
     SIZEOF_HDR2, NP2_MAGIC, h.datatype, h.bitpix, h.dim,
-    h.intent_p1, h.intent_p2, h.intent_p3, h.pixdim, h.vox_offset,
+    h.intent_p1, h.intent_p2, h.intent_p3, h.pixdim,
+    h.vox_offset >= 352 ? Int64(h.vox_offset) + (SIZEOF_HDR2 - SIZEOF_HDR1) : SIZEOF_HDR2 + 4,
     h.scl_slope, h.scl_inter, h.cal_max, h.cal_min, h.slice_duration, h.toffset,
     h.slice_start, h.slice_end, h.descrip, h.aux_file,
     h.qform_code, h.sform_code, h.quatern_b, h.quatern_c, h.quatern_d,

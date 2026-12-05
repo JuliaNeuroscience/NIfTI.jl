@@ -317,3 +317,37 @@ end
     setaffine(hdr, affine)
     @test NIfTI.get_qform(hdr) ≈ NIfTI.get_sform(hdr) atol = 1e-5
 end
+
+@testset "NIfTI-2 header built directly" begin
+    dir = mktempdir()
+    # dimensions beyond Int16 and Float64 values are kept
+    data = zeros(Float32, 1, 1, 1, 40000)
+    vol = NIVolume(data; nifti2=true, time_step=0.0003, voxel_size=(1.2, 1.2, 1.2),
+        scl_slope=0.1, toffset=0.3, slice_duration=0.7, cal_max=1.1, intent_p1=0.9)
+    @test vol.header.vox_offset == 544
+    path = joinpath(dir, "long.nii")
+    niwrite(path, vol)
+    back = niread(path)
+    @test back.header isa NIfTI.NIfTI2Header
+    @test size(back) == (1, 1, 1, 40000)
+    @test back.header.pixdim[2:5] == (1.2, 1.2, 1.2, 0.0003)
+    @test (back.header.scl_slope, back.header.toffset, back.header.slice_duration) == (0.1, 0.3, 0.7)
+    @test (back.header.cal_max, back.header.intent_p1) == (1.1, 0.9)
+    @test voxel_size(back.header) == (1.2, 1.2, 1.2)
+    @test_throws InexactError NIVolume(data)
+end
+
+@testset "NIfTI-2 conversion of a NIfTI-1 header" begin
+    data = rand(Float32, 2, 2, 2)
+    @test NIfTI.NIfTI2Header(NIVolume(data).header).vox_offset == 544
+    exts = [NIfTI.NIfTIExtension(Int32(6), zeros(UInt8, 8))]
+    @test NIfTI.NIfTI2Header(NIfTI.niupdate(NIVolume(data, exts)).header).vox_offset == 540 + 4 + 16
+end
+
+@testset "orientation without voxel_size" begin
+    affine = Float32[0 -2.5 0 5; 2 0 0 6; 0 0 3 7]
+    vol = NIVolume(zeros(Float32, 2, 2, 2); orientation=affine)
+    @test collect(vol.header.pixdim[2:4]) ≈ [2, 2.5, 3]
+    @test NIfTI.get_qform(vol) ≈ NIfTI.get_sform(vol) atol = 1e-5
+    @test NIVolume(zeros(Float32, 2, 2, 2)).header.pixdim[2:4] == (1, 1, 1)
+end
