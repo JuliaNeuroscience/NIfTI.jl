@@ -190,20 +190,22 @@ end
 @testset "header extensions on write" begin
     dir = mktempdir()
     ecodes = Int32[44, 6]
-    for lens in ((5,), (5, 72))
+    for nifti2 in (false, true), lens in ((5,), (5, 72))
+        hdrsize = nifti2 ? 540 : 348
         data = rand(ComplexF32, 2, 2, 1, 8)
         payloads = [rand(UInt8, n) for n in lens]
         exts = [NIfTI.NIfTIExtension(ecodes[i], p) for (i, p) in enumerate(payloads)]
         sizes = [cld(8 + length(p), 16) * 16 for p in payloads]
-        path = joinpath(dir, "ext_$(length(lens)).nii")
-        niwrite(path, NIVolume(data, exts))
+        path = joinpath(dir, "ext_$(nifti2)_$(length(lens)).nii")
+        niwrite(path, NIVolume(data, exts; nifti2=nifti2))
 
         bytes = read(path)
-        vox_offset = 348 + 4 + sum(sizes)
-        @test bytes[349:352] == [1, 0, 0, 0]
+        vox_offset = hdrsize + 4 + sum(sizes)
+        @test bytes[hdrsize+1:hdrsize+4] == [1, 0, 0, 0]
         @test length(bytes) == vox_offset + sizeof(data)
 
         back = niread(path)
+        @test back.header isa (nifti2 ? NIfTI.NIfTI2Header : NIfTI.NIfTI1Header)
         @test back.header.vox_offset == vox_offset
         @test back.raw == data
         @test [e.ecode for e in back.extensions] == ecodes[1:length(lens)]
@@ -216,10 +218,12 @@ end
     end
 
     # no extensions: an all-zero extender
-    path = joinpath(dir, "no_ext.nii")
-    niwrite(path, NIVolume(rand(Float32, 2, 2, 2)))
-    @test read(path)[349:352] == [0, 0, 0, 0]
-    @test isempty(niread(path).extensions)
+    for (nifti2, hdrsize) in ((false, 348), (true, 540))
+        path = joinpath(dir, "no_ext_$nifti2.nii")
+        niwrite(path, NIVolume(rand(Float32, 2, 2, 2); nifti2=nifti2))
+        @test read(path)[hdrsize+1:hdrsize+4] == [0, 0, 0, 0]
+        @test isempty(niread(path).extensions)
+    end
 
     # already aligned data is written unchanged
     io = IOBuffer()
@@ -275,4 +279,41 @@ end
     @test d ≈ sin(atan(-0.1 / n, 1 + 1 / n) / 2)
 
     @test_throws ErrorException NIVolume(zeros(2, 2); orientation=Float32[1 0 0 0; 0 1 0 0; 0 0 1 0], quatern_b=0.5f0)
+end
+
+@testset "NIfTI-2 output" begin
+    dir = mktempdir()
+    data = rand(Float32, 4, 3, 2)
+    vol = NIVolume(data; nifti2=true, voxel_size=(2.0f0, 2.5f0, 3.0f0), time_step=1.5f0,
+        descrip="described", orientation=Float32[0 -2.5 0 5; 2 0 0 6; 0 0 3 7])
+    @test vol.header isa NIfTI.NIfTI2Header
+    @test vol.header.sizeof_hdr == 540
+    @test vol.header.magic == NIfTI.NP2_MAGIC
+    @test vol.header.dim == (3, 4, 3, 2, 0, 0, 0, 0)
+    @test voxel_size(vol.header) == (2.0, 2.5, 3.0)
+    path = joinpath(dir, "out.nii.gz")
+    niwrite(path, vol)
+    back = niread(path)
+    @test back.header isa NIfTI.NIfTI2Header
+    @test back.raw == data
+    @test voxel_size(back.header) == (2.0, 2.5, 3.0)
+    @test time_step(back.header) == 1.5
+    @test getaffine(back) == getaffine(vol)
+    @test NIfTI.get_qform(back) ≈ NIfTI.get_sform(back) atol = 1e-5
+
+    # a NIfTI-2 file written back stays NIfTI-2 and is unchanged
+    original = joinpath(dirname(@__FILE__), "data/example_nifti2.nii.gz")
+    path = joinpath(dir, "example_nifti2.nii")
+    niwrite(path, niread(original))
+    # the unused dims 6 to 8 (bytes 57, 65, 73) are 1 in the file and 0 when written
+    expected = read(GzipDecompressorStream(open(original)))
+    expected[[57, 65, 73]] .= 0
+    @test read(path) == expected
+    @test niread(path).header isa NIfTI.NIfTI2Header
+
+    # setaffine on a NIfTI-2 header
+    hdr = NIVolume(data; nifti2=true).header
+    affine = [0 -2.5 0 5; 2 0 0 6; 0 0 -3 7; 0 0 0 1]
+    setaffine(hdr, affine)
+    @test NIfTI.get_qform(hdr) ≈ NIfTI.get_sform(hdr) atol = 1e-5
 end
