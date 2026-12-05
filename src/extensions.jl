@@ -127,19 +127,13 @@ ecode(x::NIfTIExtension) = to_ecode(x.ecode)
 ecode(x::Vector{NIfTIExtension}) = map(ecode, x)
 
 
-# Calculates the size of a NIfTI extension
 """
     esize(ex::NIfTIExtension)
 
-NIfTIExtensions should be of a byte size that is a mulitple of 16. This includes
-raw encoding of the the `ecode` (as an Int32) and the esize itself (also as an
-Int32). Therefore, `8 + sizeof(ex.edata)` should be divisible by 16.
+On-disk size of an extension in bytes: the 8 bytes of `esize` and `ecode` plus
+`edata`, rounded up to a multiple of 16. `write` pads `edata` with zero bytes.
 """
-function esize(ex::NIfTIExtension)
-    ret = 8 + length(ex.edata)
-    @assert ret%16 == 0 "NIfTIExtension has innapropriate size. See docstrings for more details."
-    return ret
-end
+esize(ex::NIfTIExtension) = (8 + length(ex.edata) + 15) & ~15
 
 function read_extensions(io, n)
     ret = NIfTIExtension[]
@@ -166,17 +160,15 @@ function read_extensions(io, n)
     end
 end
 
+# The extender (1,0,0,0 if extensions follow, else 0,0,0,0) and the extensions
 function write(io::IO, x::Vector{NIfTIExtension})
-    if isempty(x)
-        write(io, fill(UInt8(0), 4))
-    else
-        write(io, UInt8[1, 0, 0, 0])
-        for ex in x
-            write(io, Int32(esize(ex)))
-            write(io, ex.ecode)
-            write(io, ex.edata)
-#            write(io, zeros(UInt8, esize(ex) - length(ex.edata)))
+    write(io, UInt8[isempty(x) ? 0 : 1, 0, 0, 0])
+    for ex in x
+        write(io, Int32(esize(ex)))
+        write(io, ex.ecode)
+        write(io, ex.edata)
+        for _ in 1:(esize(ex) - 8 - length(ex.edata))
+            write(io, 0x00)
         end
     end
 end
-

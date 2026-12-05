@@ -186,3 +186,43 @@ end
     @test_throws ErrorException NIVolume(zeros(2, 2); orientation=zeros(Float32, 4, 4))
     @test NIVolume(zeros(2, 2); orientation=Float32[1 0 0 0; 0 1 0 0; 0 0 1 0]).header.srow_x == (1, 0, 0, 0)
 end
+
+@testset "header extensions on write" begin
+    dir = mktempdir()
+    ecodes = Int32[44, 6]
+    for lens in ((5,), (5, 72))
+        data = rand(ComplexF32, 2, 2, 1, 8)
+        payloads = [rand(UInt8, n) for n in lens]
+        exts = [NIfTI.NIfTIExtension(ecodes[i], p) for (i, p) in enumerate(payloads)]
+        sizes = [cld(8 + length(p), 16) * 16 for p in payloads]
+        path = joinpath(dir, "ext_$(length(lens)).nii")
+        niwrite(path, NIVolume(data, exts))
+
+        bytes = read(path)
+        vox_offset = 348 + 4 + sum(sizes)
+        @test bytes[349:352] == [1, 0, 0, 0]
+        @test length(bytes) == vox_offset + sizeof(data)
+
+        back = niread(path)
+        @test back.header.vox_offset == vox_offset
+        @test back.raw == data
+        @test [e.ecode for e in back.extensions] == ecodes[1:length(lens)]
+        for (i, p) in enumerate(payloads)
+            edata = back.extensions[i].edata
+            @test length(edata) == sizes[i] - 8
+            @test edata[1:length(p)] == p
+            @test all(iszero, edata[length(p)+1:end])
+        end
+    end
+
+    # no extensions: an all-zero extender
+    path = joinpath(dir, "no_ext.nii")
+    niwrite(path, NIVolume(rand(Float32, 2, 2, 2)))
+    @test read(path)[349:352] == [0, 0, 0, 0]
+    @test isempty(niread(path).extensions)
+
+    # already aligned data is written unchanged
+    io = IOBuffer()
+    write(io, [NIfTI.NIfTIExtension(Int32(6), collect(UInt8, 1:8))])
+    @test take!(io) == UInt8[1, 0, 0, 0, 16, 0, 0, 0, 6, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]
+end
