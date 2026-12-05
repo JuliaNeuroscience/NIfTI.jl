@@ -351,3 +351,27 @@ end
     @test NIfTI.get_qform(vol) ≈ NIfTI.get_sform(vol) atol = 1e-5
     @test NIVolume(zeros(Float32, 2, 2, 2)).header.pixdim[2:4] == (1, 1, 1)
 end
+
+@testset "setaffine on a NIfTI-2 header" begin
+    hdr = NIVolume(zeros(Float32, 2, 2, 2); nifti2=true).header
+    setaffine(hdr, [0.1 0.2 0.3 0.4; 0.5 0.6 0.7 0.8; 0.9 1.1 1.2 1.3; 0 0 0 1])
+    @test hdr.srow_x == (0.1, 0.2, 0.3, 0.4)
+    @test hdr.srow_y == (0.5, 0.6, 0.7, 0.8)
+    @test hdr.srow_z == (0.9, 1.1, 1.2, 1.3)
+    @test hdr.qoffset_z == 1.3
+end
+
+@testset "polar decomposition of nearly singular matrices" begin
+    # the second column is almost parallel to the first; the nearest rotation is
+    # a quarter turn about z in the plane of the two columns
+    for eps in (1e-35, 1e-155)
+        b, c, d, _, _, _, _, _, _, qfac = NIfTI.mat44_to_quatern([1.0 1 0 0; 0 eps 0 0; 0 0 1 0])
+        @test all(isfinite, (b, c, d))
+        @test b^2 + c^2 + d^2 ≈ 1 - cos(pi / 8)^2 atol = 1e-5
+        @test d ≈ -sin(pi / 8) atol = 1e-5
+        @test (b, c, qfac) == (0, 0, 1)
+    end
+    # a singular matrix is perturbed to a rotation
+    q = NIfTI.mat44_to_quatern([1.0 1 0 0; 0 0 0 0; 0 0 1 0])
+    @test all(isfinite, q)
+end

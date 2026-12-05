@@ -166,30 +166,51 @@ end
 
 _det3(M) = _det(M[1, 1], M[1, 2], M[1, 3], M[2, 1], M[2, 2], M[2, 3], M[3, 1], M[3, 2], M[3, 3])
 
-# The rotation nearest to a 3x3 matrix, by Newton iteration on X = (X + inv(X)') / 2
-function _polar(Q::Matrix{Float64})
-    X = copy(Q)
-    det = _det3(X)
-    while det == 0
-        # perturb a singular matrix, as nifti_mat33_polar does
-        eps = 1e-5 * (0.001 + maximum(sum(abs, X; dims=1)))
+_rownorm(A) = maximum(sum(abs, A; dims=2))
+_colnorm(A) = maximum(sum(abs, A; dims=1))
+
+function _inv3(R)
+    deti = _det3(R)
+    deti != 0 && (deti = 1 / deti)
+    return [
+        deti*(R[2, 2]*R[3, 3] - R[3, 2]*R[2, 3])   deti*(-R[1, 2]*R[3, 3] + R[3, 2]*R[1, 3])  deti*(R[1, 2]*R[2, 3] - R[2, 2]*R[1, 3])
+        deti*(-R[2, 1]*R[3, 3] + R[3, 1]*R[2, 3])  deti*(R[1, 1]*R[3, 3] - R[3, 1]*R[1, 3])   deti*(-R[1, 1]*R[2, 3] + R[2, 1]*R[1, 3])
+        deti*(R[2, 1]*R[3, 2] - R[3, 1]*R[2, 2])   deti*(-R[1, 1]*R[3, 2] + R[3, 1]*R[1, 2])  deti*(R[1, 1]*R[2, 2] - R[2, 1]*R[1, 2])
+    ]
+end
+
+# The rotation nearest to a 3x3 matrix (nifti_mat33_polar of nifti1_io): Newton
+# iteration X = (gam*X + inv(X)'/gam) / 2 with Higham's scaling
+function _polar(A::Matrix{Float64})
+    X = copy(A)
+    # force the matrix to be nonsingular
+    gam = _det3(X)
+    while gam == 0
+        gam = 1e-5 * (0.001 + _rownorm(X))
         for i in 1:3
-            X[i, i] += eps
+            X[i, i] += gam
         end
-        det = _det3(X)
+        gam = _det3(X)
     end
-    for _ in 1:100
-        # inv(X)' is the cofactor matrix over the determinant
-        C = [X[2, 2]*X[3, 3] - X[2, 3]*X[3, 2]  X[2, 3]*X[3, 1] - X[2, 1]*X[3, 3]  X[2, 1]*X[3, 2] - X[2, 2]*X[3, 1]
-             X[1, 3]*X[3, 2] - X[1, 2]*X[3, 3]  X[1, 1]*X[3, 3] - X[1, 3]*X[3, 1]  X[1, 2]*X[3, 1] - X[1, 1]*X[3, 2]
-             X[1, 2]*X[2, 3] - X[1, 3]*X[2, 2]  X[1, 3]*X[2, 1] - X[1, 1]*X[2, 3]  X[1, 1]*X[2, 2] - X[1, 2]*X[2, 1]]
-        Xn = (X .+ C ./ det) ./ 2
-        dif = maximum(abs, Xn .- X)
-        X = Xn
-        det = _det3(X)
-        dif < 1e-12 && break
+    dif = 1.0
+    Z = X
+    for k in 1:101
+        Y = _inv3(X)
+        if dif > 0.3
+            # separate roots, so that the product of the norms cannot overflow
+            alp = sqrt(_rownorm(X)) * sqrt(_colnorm(X))
+            bet = sqrt(_rownorm(Y)) * sqrt(_colnorm(Y))
+            gam = sqrt(bet / alp)
+            gmi = 1 / gam
+        else
+            gam = gmi = 1.0
+        end
+        Z = [0.5 * (gam * X[i, j] + gmi * Y[j, i]) for i in 1:3, j in 1:3]
+        dif = sum(abs, Z .- X)
+        (k > 100 || dif < 3.0e-6) && break
+        X = Z
     end
-    X
+    Z
 end
 
 """
@@ -213,9 +234,9 @@ function setaffine(h::NIfTIHeader, affine::Array{T,2}) where {T}
     h.qoffset_x = x
     h.qoffset_y = y
     h.qoffset_z = z
-    h.srow_x = convert(Tuple{Vararg{Float32}}, (affine[1, :]...,))
-    h.srow_y = convert(Tuple{Vararg{Float32}}, (affine[2, :]...,))
-    h.srow_z = convert(Tuple{Vararg{Float32}}, (affine[3, :]...,))
+    h.srow_x = (affine[1, 1], affine[1, 2], affine[1, 3], affine[1, 4])
+    h.srow_y = (affine[2, 1], affine[2, 2], affine[2, 3], affine[2, 4])
+    h.srow_z = (affine[3, 1], affine[3, 2], affine[3, 3], affine[3, 4])
     h
 end
 
