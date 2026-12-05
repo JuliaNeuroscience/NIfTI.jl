@@ -165,15 +165,17 @@ function read_extensions(io, n)
     end
 end
 
-# The extender (1,0,0,0 if extensions follow, else 0,0,0,0) and the extensions
+# The extender (1,0,0,0 if extensions follow, else 0,0,0,0) and the extensions;
+# returns the number of bytes written
 function write(io::IO, x::Vector{NIfTIExtension})
-    write(io, UInt8[isempty(x) ? 0 : 1, 0, 0, 0])
+    n = write(io, UInt8[isempty(x) ? 0 : 1, 0, 0, 0])
     for ex in x
-        write(io, Int32(esize(ex)))
-        write(io, ex.ecode)
-        write(io, ex.edata)
+        n += write(io, Int32(esize(ex)))
+        n += write(io, ex.ecode)
+        n += write(io, ex.edata)
         for _ in 1:(esize(ex) - 8 - length(ex.edata))
-            write(io, 0x00)
+            n += write(io, 0x00)
         end
     end
+    n
 end

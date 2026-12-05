@@ -375,3 +375,9 @@ end
     q = NIfTI.mat44_to_quatern([1.0 1 0 0; 0 0 0 0; 0 0 1 0])
     @test all(isfinite, q)
 end
+
+@testset "extension write returns the byte count" begin
+    exts = [NIfTI.NIfTIExtension(Int32(44), rand(UInt8, 5)), NIfTI.NIfTIExtension(Int32(6), rand(UInt8, 72))]
+    @test write(IOBuffer(), exts) == 4 + 16 + 80
+    @test write(IOBuffer(), NIfTI.NIfTIExtension[]) == 4
+end
