@@ -130,10 +130,13 @@ function NIVolume(
         slice_end = size(raw, dim_info[3]) - 1
     end
 
+    # method 3 also fills the qform from the orientation matrix, with the voxel sizes of `voxel_size`
+    q = method3 ? mat44_to_quatern(srow) : (quatern_b, quatern_c, quatern_d, qoffset_x, qoffset_y, qoffset_z, 0, 0, 0, qfac)
+
     NIVolume(NIfTI1Header(SIZEOF_HDR1, string_tuple(data_type, Val(10)), string_tuple(db_name, Val(18)), extents, session_error,
             regular, to_dim_info(dim_info), to_dim_i16(size(raw)), intent_p1, intent_p2,
             intent_p3, intent_code, eltype_to_int16(t), nibitpix(t),
-            slice_start, (qfac, voxel_size..., time_step, 0, 0, 0), 352,
+            slice_start, (q[10], voxel_size..., time_step, 0, 0, 0), 352,
             scl_slope,
             scl_inter,
             slice_end,
@@ -141,8 +144,8 @@ function NIVolume(
             UInt8(xyzt_units),
             cal_max, cal_min, slice_duration,
             toffset, glmax, glmin, string_tuple(descrip, Val(80)), string_tuple(aux_file, Val(24)), (method2 || method3),
-            method3, quatern_b, quatern_c, quatern_d,
-            qoffset_x, qoffset_y, qoffset_z, ntuple(j -> srow[1, j], Val(4)),
+            method3, q[1], q[2], q[3],
+            q[4], q[5], q[6], ntuple(j -> srow[1, j], Val(4)),
             ntuple(j -> srow[2, j], Val(4)), ntuple(j -> srow[3, j], Val(4)), string_tuple(intent_name, Val(16)), NP1_MAGIC), extensions, raw)
 end
 

@@ -232,3 +232,47 @@ end
     @test NIfTI.ecode_to_int(:MRS) === Int32(44)
     @test NIfTI.ecode(NIfTI.NIfTIExtension(Int32(40), UInt8[])) === :Matlab
 end
+
+@testset "qform matches sform" begin
+    # rotation about the x axis by 30 degrees, then about z by 50 degrees
+    rotx(t) = [1 0 0; 0 cos(t) -sin(t); 0 sin(t) cos(t)]
+    rotz(t) = [cos(t) -sin(t) 0; sin(t) cos(t) 0; 0 0 1]
+    rot = rotz(deg2rad(50)) * rotx(deg2rad(30))
+    zooms = [2.0, 3.0, 4.5]
+    shift = [10.0, -20.0, 30.5]
+    for flip in (1, -1)
+        # flip = -1 gives a negative determinant
+        affine = [rot .* (zooms .* [1, 1, flip])' shift; 0 0 0 1]
+        @test sign(NIfTI._det3(affine)) == flip
+
+        hdr = NIVolume(zeros(Float32, 2, 2, 2)).header
+        setaffine(hdr, affine)
+        @test hdr.qform_code == 1
+        @test hdr.pixdim[1] == flip
+        @test collect(hdr.pixdim[2:4]) ≈ zooms
+        @test NIfTI.get_qform(hdr) ≈ NIfTI.get_sform(hdr) atol = 1e-5
+        @test NIfTI.get_sform(hdr) ≈ affine atol = 1e-5
+
+        vol = NIVolume(zeros(Float32, 2, 2, 2); voxel_size=(2.0f0, 3.0f0, 4.5f0),
+            orientation=Float32.(affine[1:3, :]))
+        @test vol.header.qform_code == 1
+        @test vol.header.pixdim[1] == flip
+        @test collect(vol.header.pixdim[2:4]) ≈ zooms
+        @test NIfTI.get_qform(vol) ≈ NIfTI.get_sform(vol) atol = 1e-5
+    end
+
+    # a rotation by 180 degrees takes the second branch of the quaternion
+    affine = [-1.0 0 0 5; 0 -1 0 6; 0 0 1 7; 0 0 0 1]
+    hdr = NIVolume(zeros(Float32, 2, 2, 2)).header
+    setaffine(hdr, affine)
+    @test NIfTI.get_qform(hdr) ≈ affine atol = 1e-5
+
+    # shear is dropped: the quaternion is that of the nearest rotation
+    n = sqrt(1.01)
+    b, c, d, _, _, _, dx, dy, dz, qfac = NIfTI.mat44_to_quatern([1.0 0.1 0 0; 0 1 0 0; 0 0 1 0])
+    @test (dx, dy, dz, qfac) == (1, n, 1, 1)
+    @test (b, c) == (0, 0)
+    @test d ≈ sin(atan(-0.1 / n, 1 + 1 / n) / 2)
+
+    @test_throws ErrorException NIVolume(zeros(2, 2); orientation=Float32[1 0 0 0; 0 1 0 0; 0 0 1 0], quatern_b=0.5f0)
+end

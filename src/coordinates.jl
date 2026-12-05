@@ -97,9 +97,106 @@ function getaffine(hdr::NIfTIHeader)
 end
 
 """
+    mat44_to_quatern(affine)
+
+Qform parameters `(b, c, d, x, y, z, dx, dy, dz, qfac)` of a 4x4 or 3x4 affine, as in
+`nifti_mat44_to_quatern` of nifti1_io. Shear is removed by a polar decomposition.
+"""
+function mat44_to_quatern(affine::AbstractMatrix)
+    (size(affine, 1) == 3 || size(affine, 1) == 4) && size(affine, 2) == 4 ||
+        error("affine matrix must be 3x4 or 4x4")
+    R = Float64[affine[i, j] for i in 1:3, j in 1:3]
+    # the voxel sizes are the column norms; an empty column becomes a unit axis
+    vs = zeros(3)
+    for j in 1:3
+        n = sqrt(R[1, j]^2 + R[2, j]^2 + R[3, j]^2)
+        if n == 0
+            R[1, j] = R[2, j] = R[3, j] = 0
+            R[j, j] = n = 1
+        end
+        vs[j] = n
+        R[1, j] /= n
+        R[2, j] /= n
+        R[3, j] /= n
+    end
+    P = _polar(R)
+    qfac = 1.0
+    if _det3(P) <= 0
+        qfac = -1.0
+        P[1, 3] = -P[1, 3]
+        P[2, 3] = -P[2, 3]
+        P[3, 3] = -P[3, 3]
+    end
+    r11, r12, r13 = P[1, 1], P[1, 2], P[1, 3]
+    r21, r22, r23 = P[2, 1], P[2, 2], P[2, 3]
+    r31, r32, r33 = P[3, 1], P[3, 2], P[3, 3]
+    a = r11 + r22 + r33 + 1
+    if a > 0.5
+        a = 0.5 * sqrt(a)
+        b = 0.25 * (r32 - r23) / a
+        c = 0.25 * (r13 - r31) / a
+        d = 0.25 * (r21 - r12) / a
+    else
+        xd = 1 + r11 - (r22 + r33)
+        yd = 1 + r22 - (r11 + r33)
+        zd = 1 + r33 - (r11 + r22)
+        if xd > 1
+            b = 0.5 * sqrt(xd)
+            c = 0.25 * (r12 + r21) / b
+            d = 0.25 * (r13 + r31) / b
+            a = 0.25 * (r32 - r23) / b
+        elseif yd > 1
+            c = 0.5 * sqrt(yd)
+            b = 0.25 * (r12 + r21) / c
+            d = 0.25 * (r23 + r32) / c
+            a = 0.25 * (r13 - r31) / c
+        else
+            d = 0.5 * sqrt(zd)
+            b = 0.25 * (r13 + r31) / d
+            c = 0.25 * (r23 + r32) / d
+            a = 0.25 * (r21 - r12) / d
+        end
+        if a < 0
+            a, b, c, d = -a, -b, -c, -d
+        end
+    end
+    return (b, c, d, Float64(affine[1, 4]), Float64(affine[2, 4]), Float64(affine[3, 4]),
+            vs[1], vs[2], vs[3], qfac)
+end
+
+_det3(M) = _det(M[1, 1], M[1, 2], M[1, 3], M[2, 1], M[2, 2], M[2, 3], M[3, 1], M[3, 2], M[3, 3])
+
+# The rotation nearest to a 3x3 matrix, by Newton iteration on X = (X + inv(X)') / 2
+function _polar(Q::Matrix{Float64})
+    X = copy(Q)
+    det = _det3(X)
+    while det == 0
+        # perturb a singular matrix, as nifti_mat33_polar does
+        eps = 1e-5 * (0.001 + maximum(sum(abs, X; dims=1)))
+        for i in 1:3
+            X[i, i] += eps
+        end
+        det = _det3(X)
+    end
+    for _ in 1:100
+        # inv(X)' is the cofactor matrix over the determinant
+        C = [X[2, 2]*X[3, 3] - X[2, 3]*X[3, 2]  X[2, 3]*X[3, 1] - X[2, 1]*X[3, 3]  X[2, 1]*X[3, 2] - X[2, 2]*X[3, 1]
+             X[1, 3]*X[3, 2] - X[1, 2]*X[3, 3]  X[1, 1]*X[3, 3] - X[1, 3]*X[3, 1]  X[1, 2]*X[3, 1] - X[1, 1]*X[3, 2]
+             X[1, 2]*X[2, 3] - X[1, 3]*X[2, 2]  X[1, 3]*X[2, 1] - X[1, 1]*X[2, 3]  X[1, 1]*X[2, 2] - X[1, 2]*X[2, 1]]
+        Xn = (X .+ C ./ det) ./ 2
+        dif = maximum(abs, Xn .- X)
+        X = Xn
+        det = _det3(X)
+        dif < 1e-12 && break
+    end
+    X
+end
+
+"""
     function setaffine(h::NIfTIHeader, affine::Array{T,2}) where {T}
 
-Set the affine of a `NIfTIHeader` to 4x4 affine matrix `affine`
+Set the affine of a `NIfTIHeader` to 4x4 affine matrix `affine`. The qform
+(quaternion, offsets, `qfac` and voxel sizes) is set to match the sform.
 """
 function setaffine(h::NIfTIHeader, affine::Array{T,2}) where {T}
     size(affine, 1) == size(affine, 2) == 4 ||
@@ -108,13 +205,14 @@ function setaffine(h::NIfTIHeader, affine::Array{T,2}) where {T}
         error("last row of affine matrix must be [0 0 0 1]")
     h.qform_code = one(Int16)
     h.sform_code = one(Int16)
-    h.pixdim = (zero(Float32), h.pixdim[2:end]...,)
-    h.quatern_b = zero(Float32)
-    h.quatern_c = zero(Float32)
-    h.quatern_d = zero(Float32)
-    h.qoffset_x = zero(Float32)
-    h.qoffset_y = zero(Float32)
-    h.qoffset_z = zero(Float32)
+    b, c, d, x, y, z, dx, dy, dz, qfac = mat44_to_quatern(affine)
+    h.pixdim = (qfac, dx, dy, dz, h.pixdim[5], h.pixdim[6], h.pixdim[7], h.pixdim[8])
+    h.quatern_b = b
+    h.quatern_c = c
+    h.quatern_d = d
+    h.qoffset_x = x
+    h.qoffset_y = y
+    h.qoffset_z = z
     h.srow_x = convert(Tuple{Vararg{Float32}}, (affine[1, :]...,))
     h.srow_y = convert(Tuple{Vararg{Float32}}, (affine[2, :]...,))
     h.srow_z = convert(Tuple{Vararg{Float32}}, (affine[3, :]...,))
