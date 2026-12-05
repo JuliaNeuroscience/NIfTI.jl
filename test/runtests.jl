@@ -226,3 +226,9 @@ end
     write(io, [NIfTI.NIfTIExtension(Int32(6), collect(UInt8, 1:8))])
     @test take!(io) == UInt8[1, 0, 0, 0, 16, 0, 0, 0, 6, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]
 end
+
+@testset "extension codes" begin
+    @test NIfTI.ecode(NIfTI.NIfTIExtension(Int32(44), UInt8[])) === :MRS
+    @test NIfTI.ecode_to_int(:MRS) === Int32(44)
+    @test NIfTI.ecode(NIfTI.NIfTIExtension(Int32(40), UInt8[])) === :Matlab
+end

@@ -38,6 +38,8 @@
         return :Eval
     elseif x === Int32(40)
         return :Matlab
+    elseif x === Int32(44)
+        return :MRS
     else
         return :Ignore
     end
@@ -82,6 +84,8 @@ end
         return Int32(38)
     elseif x === :Matlab
         return Int32(40)
+    elseif x === :MRS
+        return Int32(44)
     else
         return Int32(0)
     end
@@ -122,6 +126,7 @@ end
 * AgilentProcpar
 * Eval
 * Matlab
+* MRS: NIfTI-MRS metadata (JSON)
 """
 ecode(x::NIfTIExtension) = to_ecode(x.ecode)
 ecode(x::Vector{NIfTIExtension}) = map(ecode, x)
