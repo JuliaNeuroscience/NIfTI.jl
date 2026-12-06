@@ -186,3 +186,71 @@ end
     @test_throws ErrorException NIVolume(zeros(2, 2); orientation=zeros(Float32, 4, 4))
     @test NIVolume(zeros(2, 2); orientation=Float32[1 0 0 0; 0 1 0 0; 0 0 1 0]).header.srow_x == (1, 0, 0, 0)
 end
+
+@testset "qform matches sform" begin
+    # rotation about the x axis by 30 degrees, then about z by 50 degrees
+    rotx(t) = [1 0 0; 0 cos(t) -sin(t); 0 sin(t) cos(t)]
+    rotz(t) = [cos(t) -sin(t) 0; sin(t) cos(t) 0; 0 0 1]
+    rot = rotz(deg2rad(50)) * rotx(deg2rad(30))
+    zooms = [2.0, 3.0, 4.5]
+    for flip in (1, -1)
+        # flip = -1 gives a negative determinant
+        affine = [rot .* (zooms .* [1, 1, flip])' [10.0, -20.0, 30.5]; 0 0 0 1]
+        @test sign(NIfTI._det3(affine)) == flip
+
+        hdr = NIVolume(zeros(Float32, 2, 2, 2)).header
+        setaffine(hdr, affine)
+        @test hdr.qform_code == 1
+        @test hdr.pixdim[1] == flip
+        @test collect(hdr.pixdim[2:4]) ≈ zooms
+        @test NIfTI.get_qform(hdr) ≈ NIfTI.get_sform(hdr) atol = 1e-5
+        @test NIfTI.get_sform(hdr) ≈ affine atol = 1e-5
+
+        vol = NIVolume(zeros(Float32, 2, 2, 2); orientation=Float32.(affine[1:3, :]))
+        @test vol.header.qform_code == 1
+        @test vol.header.pixdim[1] == flip
+        @test collect(vol.header.pixdim[2:4]) ≈ zooms
+        @test NIfTI.get_qform(vol) ≈ NIfTI.get_sform(vol) atol = 1e-5
+    end
+
+    # turns of 180 and ±160 degrees about each axis take every branch of the quaternion
+    for axis in 1:3, t in deg2rad.((180, 160, -160))
+        i, j = mod1(axis + 1, 3), mod1(axis + 2, 3)
+        rot = [k == l ? 1.0 : 0.0 for k in 1:3, l in 1:3]
+        rot[i, i] = rot[j, j] = cos(t)
+        rot[j, i], rot[i, j] = sin(t), -sin(t)
+        affine = [rot [5.0, 6, 7]; 0 0 0 1]
+        hdr = NIVolume(zeros(Float32, 2, 2, 2)).header
+        setaffine(hdr, affine)
+        @test NIfTI.get_qform(hdr) ≈ affine atol = 1e-5
+    end
+
+    # an empty column becomes a unit axis
+    @test NIfTI.mat44_to_quatern([1.0 0 0 0; 0 0 0 0; 0 0 1 0]) == (0, 0, 0, 0, 0, 0, 1, 1, 1, 1)
+
+    # shear is dropped: the quaternion is that of the nearest rotation
+    n = sqrt(1.01)
+    b, c, d, _, _, _, dx, dy, dz, qfac = NIfTI.mat44_to_quatern([1.0 0.1 0 0; 0 1 0 0; 0 0 1 0])
+    @test (dx, dy, dz, qfac) == (1, n, 1, 1)
+    @test (b, c) == (0, 0)
+    @test d ≈ sin(atan(-0.1 / n, 1 + 1 / n) / 2)
+
+    # explicit voxel sizes win; without orientation they stay 1
+    vol = NIVolume(zeros(Float32, 2, 2, 2); voxel_size=(1.0f0, 2.0f0, 3.0f0), orientation=Float32[0 -2.5 0 5; 2 0 0 6; 0 0 3 7])
+    @test vol.header.pixdim[2:4] == (1, 2, 3)
+    @test NIVolume(zeros(Float32, 2, 2, 2); orientation=Float32[0 -2.5 0 5; 2 0 0 6; 0 0 3 7]).header.pixdim[2:4] == (2, 2.5, 3)
+    @test NIVolume(zeros(Float32, 2, 2, 2)).header.pixdim[2:4] == (1, 1, 1)
+end
+
+@testset "polar decomposition of nearly singular matrices" begin
+    # the second column is almost parallel to the first; the nearest rotation is
+    # a quarter turn about z in the plane of the two columns
+    for eps in (1e-35, 1e-155)
+        b, c, d, _, _, _, _, _, _, qfac = NIfTI.mat44_to_quatern([1.0 1 0 0; 0 eps 0 0; 0 0 1 0])
+        @test all(isfinite, (b, c, d))
+        @test d ≈ -sin(pi / 8) atol = 1e-5
+        @test (b, c, qfac) == (0, 0, 1)
+    end
+    # a singular matrix is perturbed to a rotation
+    @test all(isfinite, NIfTI.mat44_to_quatern([1.0 1 0 0; 0 0 0 0; 0 0 1 0]))
+end
