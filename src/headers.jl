@@ -195,14 +195,14 @@ sdims(x) = sdims(header(x))
 # 1 => NIfTI_UNITS_METER
 # 2 => NIfTI_UNITS_MM
 # 3 => NIfTI_UNITS_MICRON
-function to_spatial_multiplier(xyzt_units::UInt8)
+function to_spatial_multiplier(T::Type{<:AbstractFloat}, xyzt_units::Integer)
     i = xyzt_units & 0x03
-    if i === 0x01
-        return 1000.0f0
-    elseif i === 0x02
-        return 1.0f0
+    if i == 1
+        return T(1000)
+    elseif i == 2
+        return T(1)
     else
-        return 0.001f0
+        return T(0.001)
     end
 end
 
@@ -216,19 +216,17 @@ function voxel_size(x::NIfTIHeader)
     if sd === 0
         return ()
     else
-        sconvert = to_spatial_multiplier(getfield(x, :xyzt_units))
+        pd = getfield(x, :pixdim)
+        sconvert = to_spatial_multiplier(eltype(pd), getfield(x, :xyzt_units))
         if sd === 3
-            pd = getfield(x, :pixdim)
             return (
                 getfield(pd, 2) * sconvert,
                 getfield(pd, 3) * sconvert,
                 getfield(pd, 4) * sconvert
             )
         elseif sd === 2
-            pd = getfield(x, :pixdim)
             return (getfield(pd, 2) * sconvert, getfield(pd, 3) * sconvert,)
         else # sd === 1
-            pd = getfield(x, :pixdim)
             return (getfield(pd, 2) * sconvert,)
         end
     end
