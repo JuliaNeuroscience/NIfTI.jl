@@ -14,7 +14,8 @@ include("headers.jl")
     NIVolume{T<:Number,N,R} <: AbstractArray{T,N}
 An `N`-dimensional NIfTI volume, with raw data of type 
 `R`. Note that if `R <: Number`, it will be converted to `Float32`. Additionally, the header is automatically
-updated to be consistent with the raw volume. 
+updated to be consistent with the raw volume.
+The constructor builds a NIfTI-1 header, or a NIfTI-2 header with `nifti2=true`.
 
 # Members
 - `header`: a `NIfTIHeader`
@@ -97,7 +98,9 @@ function NIVolume(
     qfac::Float32=0.0f0, quatern_b::Real=0.0f0, quatern_c::Real=0.0f0, quatern_d::Real=0.0f0,
     qoffset_x::Real=0.0f0, qoffset_y::Real=0.0f0, qoffset_z::Real=0.0f0,
     # Orientation matrix for Method 3
-    orientation::Union{Matrix{Float32},Nothing}=nothing) where {T<:Number}
+    orientation::Union{Matrix{Float32},Nothing}=nothing,
+    # Build a NIfTI-2 header instead of a NIfTI-1 header
+    nifti2::Bool=false) where {T<:Number}
     local t
     if isempty(raw)
         raw = Int16[]
@@ -130,10 +133,26 @@ function NIVolume(
         slice_end = size(raw, dim_info[3]) - 1
     end
 
-    NIVolume(NIfTI1Header(SIZEOF_HDR1, string_tuple(data_type, Val(10)), string_tuple(db_name, Val(18)), extents, session_error,
-            regular, to_dim_info(dim_info), to_dim_i16(size(raw)), intent_p1, intent_p2,
+    dim = to_dim_i16(size(raw))
+    pixdim = (qfac, voxel_size..., time_step, 0, 0, 0)
+    srow_x = ntuple(j -> srow[1, j], Val(4))
+    srow_y = ntuple(j -> srow[2, j], Val(4))
+    srow_z = ntuple(j -> srow[3, j], Val(4))
+
+    hdr = if nifti2
+        NIfTI2Header(SIZEOF_HDR2, NP2_MAGIC, eltype_to_int16(t), nibitpix(t), dim,
+            intent_p1, intent_p2, intent_p3, pixdim, SIZEOF_HDR2 + 4,
+            scl_slope, scl_inter, cal_max, cal_min, slice_duration, toffset,
+            slice_start, slice_end, string_tuple(descrip, Val(80)), string_tuple(aux_file, Val(24)),
+            (method2 || method3), method3, quatern_b, quatern_c, quatern_d,
+            qoffset_x, qoffset_y, qoffset_z, srow_x, srow_y, srow_z,
+            slice_code, xyzt_units, intent_code, string_tuple(intent_name, Val(16)),
+            to_dim_info(dim_info), ntuple(_ -> 0x00, Val(15)))
+    else
+        NIfTI1Header(SIZEOF_HDR1, string_tuple(data_type, Val(10)), string_tuple(db_name, Val(18)), extents, session_error,
+            regular, to_dim_info(dim_info), dim, intent_p1, intent_p2,
             intent_p3, intent_code, eltype_to_int16(t), nibitpix(t),
-            slice_start, (qfac, voxel_size..., time_step, 0, 0, 0), 352,
+            slice_start, pixdim, 352,
             scl_slope,
             scl_inter,
             slice_end,
@@ -142,8 +161,10 @@ function NIVolume(
             cal_max, cal_min, slice_duration,
             toffset, glmax, glmin, string_tuple(descrip, Val(80)), string_tuple(aux_file, Val(24)), (method2 || method3),
             method3, quatern_b, quatern_c, quatern_d,
-            qoffset_x, qoffset_y, qoffset_z, ntuple(j -> srow[1, j], Val(4)),
-            ntuple(j -> srow[2, j], Val(4)), ntuple(j -> srow[3, j], Val(4)), string_tuple(intent_name, Val(16)), NP1_MAGIC), extensions, raw)
+            qoffset_x, qoffset_y, qoffset_z, srow_x,
+            srow_y, srow_z, string_tuple(intent_name, Val(16)), NP1_MAGIC)
+    end
+    NIVolume(hdr, extensions, raw)
 end
 
 # Validates the header of a volume and updates it to match the volume's contents
