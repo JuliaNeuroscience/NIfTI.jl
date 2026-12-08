@@ -187,6 +187,67 @@ end
     @test NIVolume(zeros(2, 2); orientation=Float32[1 0 0 0; 0 1 0 0; 0 0 1 0]).header.srow_x == (1, 0, 0, 0)
 end
 
+@testset "header extensions on write" begin
+    path, gz = tempname() .* (".nii", ".nii.gz")
+    data = rand(ComplexF32, 2, 2, 1, 8)
+    payloads = [rand(UInt8, 5), rand(UInt8, 72), collect(UInt8, 1:8), UInt8[]]
+    vol = NIVolume(data, [NIfTI.NIfTIExtension(Int32(6), p) for p in payloads])
+    niwrite(path, vol)
+    niwrite(gz, vol)
+    bytes = read(path)
+    vox_offset = 348 + 4 + 16 + 80 + 16 + 16
+    @test bytes[349:352] == [1, 0, 0, 0]
+    @test length(bytes) == vox_offset + sizeof(data)
+    for back in (niread(path), niread(gz))
+        @test back.header.vox_offset == vox_offset
+        @test back.raw == data
+        @test length(back.extensions) == length(payloads)
+        for (ex, p) in zip(back.extensions, payloads)
+            @test ex.ecode == 6
+            @test ex.edata[1:length(p)] == p
+            @test all(iszero, ex.edata[length(p)+1:end])
+            @test (8 + length(ex.edata)) % 16 == 0
+        end
+    end
+
+    niwrite(path, NIVolume(rand(Float32, 2, 2, 2)))
+    @test read(path)[349:352] == [0, 0, 0, 0]
+    @test isempty(niread(path).extensions)
+
+    io = IOBuffer()
+    @test write(io, [NIfTI.NIfTIExtension(Int32(6), collect(UInt8, 1:8))]) == 20
+    @test take!(io) == UInt8[1, 0, 0, 0, 16, 0, 0, 0, 6, 0, 0, 0, 1:8...]
+    @test write(IOBuffer(), NIfTI.NIfTIExtension[]) == 4
+end
+
+@testset "NIfTI-2 output" begin
+    @test voxel_size(niread(joinpath(dirname(@__FILE__), "data/example_nifti2.nii.gz")).header)[1:2] == (2, 2)
+    raw = reshape(Float32.(1:24), 2, 3, 4)
+    affine = Float32[-2 0 0 10; 0 2 0 20; 0 0 3 30]
+    ext = NIfTI.NIfTIExtension(Int32(6), collect(UInt8, 1:8))
+    dir = mktempdir()
+    for name in ("nifti2.nii", "nifti2.nii.gz")
+        path = joinpath(dir, name)
+        niwrite(path, NIVolume(raw, [ext]; nifti2=true, voxel_size=(2, 2, 3), orientation=affine))
+        vol = niread(path)
+        @test vol.header isa NIfTI.NIfTI2Header
+        @test vol.header.vox_offset == 544 + 16
+        @test vol.extensions[1].edata == ext.edata
+        @test vol.raw == raw
+        @test voxel_size(vol.header) == (2, 2, 3)
+        @test getaffine(vol)[1:3, :] == affine
+    end
+    @test filesize(joinpath(dir, "nifti2.nii")) == 544 + 16 + sizeof(raw)
+    # micron units (xyzt_units 3) at the Float64 precision of NIfTI-2
+    micron = NIVolume(zeros(Float32, 2, 2, 2); nifti2=true, voxel_size=(1000.0, 500.0, 250.0), xyzt_units=3)
+    @test voxel_size(micron.header) === (1.0, 0.5, 0.25)
+    # a dimension beyond the Int16 range of NIfTI-1
+    long = zeros(UInt8, 40_000)
+    @test_throws InexactError NIVolume(long)
+    niwrite(joinpath(dir, "long.nii"), NIVolume(long; nifti2=true))
+    @test size(niread(joinpath(dir, "long.nii"))) == (40_000,)
+end
+
 @testset "qform matches sform" begin
     # rotation about the x axis by 30 degrees, then about z by 50 degrees
     rotx(t) = [1 0 0; 0 cos(t) -sin(t); 0 sin(t) cos(t)]
