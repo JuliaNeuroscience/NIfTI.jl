@@ -192,3 +192,36 @@ end
     @test NIfTI.ecode_to_int(:MRS) === Int32(44)
     @test NIfTI.ecode(NIfTI.NIfTIExtension(Int32(40), UInt8[])) === :Matlab
 end
+
+@testset "header extensions on write" begin
+    path, gz = tempname() .* (".nii", ".nii.gz")
+    data = rand(ComplexF32, 2, 2, 1, 8)
+    payloads = [rand(UInt8, 5), rand(UInt8, 72), collect(UInt8, 1:8), UInt8[]]
+    vol = NIVolume(data, [NIfTI.NIfTIExtension(Int32(6), p) for p in payloads])
+    niwrite(path, vol)
+    niwrite(gz, vol)
+    bytes = read(path)
+    vox_offset = 348 + 4 + 16 + 80 + 16 + 16
+    @test bytes[349:352] == [1, 0, 0, 0]
+    @test length(bytes) == vox_offset + sizeof(data)
+    for back in (niread(path), niread(gz))
+        @test back.header.vox_offset == vox_offset
+        @test back.raw == data
+        @test length(back.extensions) == length(payloads)
+        for (ex, p) in zip(back.extensions, payloads)
+            @test ex.ecode == 6
+            @test ex.edata[1:length(p)] == p
+            @test all(iszero, ex.edata[length(p)+1:end])
+            @test (8 + length(ex.edata)) % 16 == 0
+        end
+    end
+
+    niwrite(path, NIVolume(rand(Float32, 2, 2, 2)))
+    @test read(path)[349:352] == [0, 0, 0, 0]
+    @test isempty(niread(path).extensions)
+
+    io = IOBuffer()
+    @test write(io, [NIfTI.NIfTIExtension(Int32(6), collect(UInt8, 1:8))]) == 20
+    @test take!(io) == UInt8[1, 0, 0, 0, 16, 0, 0, 0, 6, 0, 0, 0, 1:8...]
+    @test write(IOBuffer(), NIfTI.NIfTIExtension[]) == 4
+end
