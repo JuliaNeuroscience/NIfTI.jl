@@ -172,8 +172,7 @@ function niupdate(vol::NIVolume{T,N,R}) where {T,N,R}
     vol.header.dim = to_dim_i16(size(vol.raw))
     vol.header.datatype = eltype_to_int16(eltype(R))
     vol.header.bitpix = nibitpix(eltype(R))
-    vol.header.vox_offset = isempty(vol.extensions) ? vol.header.sizeof_hdr + 4 :
-                            Int32(mapreduce(esize, +, vol.extensions) + vol.header.sizeof_hdr)
+    vol.header.vox_offset = vol.header.sizeof_hdr + 4 + mapreduce(esize, +, vol.extensions; init=0)
     vol
 end
 
@@ -183,17 +182,7 @@ write(io::Base64.Base64EncodePipe, vol::NIVolume{UInt8,1}) = invoke(write, (IO, 
 # Write a NIfTI file
 function write(io::IO, vol::NIVolume)
     write(io, niupdate(vol).header)
-    if isempty(vol.extensions)
-        write(io, Int32(0))
-    else
-        for ex in vol.extensions
-            sz = esize(ex)
-            write(io, Int32(sz))
-            write(io, Int32(ex.ecode))
-            write(io, ex.edata)
-            write(io, zeros(UInt8, sz - length(ex.edata)))
-        end
-    end
+    write(io, vol.extensions)
     if eltype(vol.raw) == Bool
         write(io, BitArray(vol.raw))
     else
