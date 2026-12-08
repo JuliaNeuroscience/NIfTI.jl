@@ -187,6 +187,14 @@ end
     @test NIVolume(zeros(2, 2); orientation=Float32[1 0 0 0; 0 1 0 0; 0 0 1 0]).header.srow_x == (1, 0, 0, 0)
 end
 
+@testset "extension codes" begin
+    codes = Int32[2:2:34; 38:2:44]
+    @test all(NIfTI.ecode_to_int(NIfTI.to_ecode(c)) === c for c in codes)
+    @test NIfTI.ecode(NIfTI.NIfTIExtension.(Int32[40, 42, 44], Ref(UInt8[]))) == [:Matlab, :Quantiphyse, :MRS]
+    @test NIfTI.to_ecode(Int32(36)) === :Ignore
+    @test NIfTI.ecode_to_int(:Ignore) === Int32(0)
+end
+
 @testset "header extensions on write" begin
     path, gz = tempname() .* (".nii", ".nii.gz")
     data = rand(ComplexF32, 2, 2, 1, 8)

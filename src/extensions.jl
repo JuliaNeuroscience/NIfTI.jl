@@ -1,90 +1,41 @@
 
-@inline function to_ecode(x::Int32)
-    if x === Int32(2)
-        return :DICOM
-    elseif x === Int32(4)
-        return :AFNI
-    elseif x === Int32(6)
-        return :Comment
-    elseif x === Int32(8)
-        return :XCEDE
-    elseif x === Int32(10)
-        return :JimDimInfo
-    elseif x === Int32(12)
-        return :WorkflowFWDS
-    elseif x === Int32(14)
-        return :Freesurfer
-    elseif x === Int32(16)
-        return :PyPickly
-    elseif x === Int32(18)
-        return :MindIdent
-    elseif x === Int32(20)
-        return :BValue
-    elseif x === Int32(22)
-        return :SphericalDirection
-    elseif x === Int32(24)
-        return :DTComponent
-    elseif x === Int32(26)
-        return :SHCDegreeOrder
-    elseif x === Int32(28)
-        return :Voxbo
-    elseif x === Int32(30)
-        return :Caret
-    elseif x === Int32(32)
-        return :CIfTI
-    elseif x === Int32(34)
-        return :VariableFrameTiming
-    elseif x === Int32(38)
-        return :Eval
-    elseif x === Int32(40)
-        return :Matlab
-    else
-        return :Ignore
+# The registered extension codes (NIFTI_ECODE_* in nifti1_io.h); any other code is :Ignore
+const ECODES = (
+    Int32(2) => :DICOM,
+    Int32(4) => :AFNI,
+    Int32(6) => :Comment,
+    Int32(8) => :XCEDE,
+    Int32(10) => :JimDimInfo,
+    Int32(12) => :WorkflowFWDS,
+    Int32(14) => :Freesurfer,
+    Int32(16) => :PyPickly,
+    Int32(18) => :MindIdent,
+    Int32(20) => :BValue,
+    Int32(22) => :SphericalDirection,
+    Int32(24) => :DTComponent,
+    Int32(26) => :SHCDegreeOrder,
+    Int32(28) => :Voxbo,
+    Int32(30) => :Caret,
+    Int32(32) => :CIfTI,
+    Int32(34) => :VariableFrameTiming,
+    Int32(38) => :Eval,
+    Int32(40) => :Matlab,
+    Int32(42) => :Quantiphyse,
+    Int32(44) => :MRS,
+)
+
+function to_ecode(x::Int32)
+    for (code, name) in ECODES
+        code === x && return name
     end
+    return :Ignore
 end
 
-@inline function ecode_to_int(x::Symbol)
-    if x === :DICOM
-        return Int32(2)
-    elseif x === :AFNI
-        return Int32(4)
-    elseif x === :Comment
-        return Int32(6)
-    elseif x === :XCEDE
-        return Int32(8)
-    elseif x === :JimDimInfo
-        return Int32(10)
-    elseif x === :WorkflowFWDS
-        return Int32(12)
-    elseif x === :Freesurfer
-        return Int32(14)
-    elseif x === :PyPickly
-        return Int32(16)
-    elseif x === :MindIdent
-        return Int32(18)
-    elseif x === :BValue
-        return Int32(20)
-    elseif x === :SphericalDirection
-        return Int32(22)
-    elseif x === :DTComponent
-        return Int32(24)
-    elseif x === :SHCDegreeOrder
-        return Int32(26)
-    elseif x === :Voxbo
-        return Int32(28)
-    elseif x === :Caret
-        return Int32(30)
-    elseif x === :CIfTI
-        return Int32(32)
-    elseif x === :VariableFrameTiming
-        return Int32(34)
-    elseif x === :Eval
-        return Int32(38)
-    elseif x === :Matlab
-        return Int32(40)
-    else
-        return Int32(0)
+function ecode_to_int(x::Symbol)
+    for (code, name) in ECODES
+        name === x && return code
     end
+    return Int32(0)
 end
 
 """
@@ -122,6 +73,8 @@ end
 * AgilentProcpar
 * Eval
 * Matlab
+* Quantiphyse
+* MRS: NIfTI-MRS metadata (JSON)
 """
 ecode(x::NIfTIExtension) = to_ecode(x.ecode)
 ecode(x::Vector{NIfTIExtension}) = map(ecode, x)
