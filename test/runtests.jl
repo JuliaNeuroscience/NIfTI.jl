@@ -236,6 +236,7 @@ end
         @test vol.raw == raw
         @test voxel_size(vol.header) == (2, 2, 3)
         @test getaffine(vol)[1:3, :] == affine
+        @test NIfTI.get_qform(vol) ≈ NIfTI.get_sform(vol) atol = 1e-5
     end
     @test filesize(joinpath(dir, "nifti2.nii")) == 544 + 16 + sizeof(raw)
     # micron units (xyzt_units 3) at the Float64 precision of NIfTI-2
