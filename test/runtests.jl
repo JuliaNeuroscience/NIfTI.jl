@@ -188,9 +188,11 @@ end
 end
 
 @testset "extension codes" begin
-    @test NIfTI.ecode(NIfTI.NIfTIExtension(Int32(44), UInt8[])) === :MRS
-    @test NIfTI.ecode_to_int(:MRS) === Int32(44)
-    @test NIfTI.ecode(NIfTI.NIfTIExtension(Int32(40), UInt8[])) === :Matlab
+    codes = Int32[2:2:34; 38:2:44]
+    @test all(NIfTI.ecode_to_int(NIfTI.to_ecode(c)) === c for c in codes)
+    @test NIfTI.ecode(NIfTI.NIfTIExtension.(Int32[40, 42, 44], Ref(UInt8[]))) == [:Matlab, :Quantiphyse, :MRS]
+    @test NIfTI.to_ecode(Int32(36)) === :Ignore
+    @test NIfTI.ecode_to_int(:Ignore) === Int32(0)
 end
 
 @testset "header extensions on write" begin
