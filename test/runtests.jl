@@ -224,18 +224,20 @@ end
     @test voxel_size(niread(joinpath(dirname(@__FILE__), "data/example_nifti2.nii.gz")).header)[1:2] == (2, 2)
     raw = reshape(Float32.(1:24), 2, 3, 4)
     affine = Float32[-2 0 0 10; 0 2 0 20; 0 0 3 30]
+    ext = NIfTI.NIfTIExtension(Int32(6), collect(UInt8, 1:8))
     dir = mktempdir()
     for name in ("nifti2.nii", "nifti2.nii.gz")
         path = joinpath(dir, name)
-        niwrite(path, NIVolume(raw; nifti2=true, voxel_size=(2, 2, 3), orientation=affine))
+        niwrite(path, NIVolume(raw, [ext]; nifti2=true, voxel_size=(2, 2, 3), orientation=affine))
         vol = niread(path)
         @test vol.header isa NIfTI.NIfTI2Header
-        @test vol.header.vox_offset == 544
+        @test vol.header.vox_offset == 544 + 16
+        @test vol.extensions[1].edata == ext.edata
         @test vol.raw == raw
         @test voxel_size(vol.header) == (2, 2, 3)
         @test getaffine(vol)[1:3, :] == affine
     end
-    @test filesize(joinpath(dir, "nifti2.nii")) == 544 + sizeof(raw)
+    @test filesize(joinpath(dir, "nifti2.nii")) == 544 + 16 + sizeof(raw)
     # micron units (xyzt_units 3) at the Float64 precision of NIfTI-2
     micron = NIVolume(zeros(Float32, 2, 2, 2); nifti2=true, voxel_size=(1000.0, 500.0, 250.0), xyzt_units=3)
     @test voxel_size(micron.header) === (1.0, 0.5, 0.25)
