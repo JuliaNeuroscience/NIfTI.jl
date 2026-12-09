@@ -77,8 +77,8 @@ function NIVolume(
     # Information about which slices were acquired, in case the volume has been padded
     slice_start::Integer=Int16(0), slice_end::Integer=Int16(0), slice_code=UInt8(0),
     # The size of each voxel and the time step. These are formulated in mm unless xyzt_units is
-    # explicitly specified
-    voxel_size::NTuple{3,Real}=(1.0f0, 1.0f0, 1.0f0), time_step::Real=0.0f0, xyzt_units=UInt8(18),
+    # explicitly specified (default: the column norms of `orientation` if given, else 1)
+    voxel_size::Union{NTuple{3,Real},Nothing}=nothing, time_step::Real=0.0f0, xyzt_units=UInt8(18),
     # Slope and intercept by which volume shoudl be scaled
     scl_slope::Real=1.0f0, scl_inter::Real=0.0f0,
     # These describe how data should be scaled when displayed on the screen. They are probably
@@ -133,8 +133,12 @@ function NIVolume(
         slice_end = size(raw, dim_info[3]) - 1
     end
 
+    # method 3 also fills the qform from the orientation matrix
+    q = method3 ? mat44_to_quatern(srow) : (quatern_b, quatern_c, quatern_d, qoffset_x, qoffset_y, qoffset_z, 1, 1, 1, qfac)
+    voxsize = voxel_size === nothing ? (q[7], q[8], q[9]) : voxel_size
+
     dim = to_dim_i16(size(raw))
-    pixdim = (qfac, voxel_size..., time_step, 0, 0, 0)
+    pixdim = (q[10], voxsize..., time_step, 0, 0, 0)
     srow_x = ntuple(j -> srow[1, j], Val(4))
     srow_y = ntuple(j -> srow[2, j], Val(4))
     srow_z = ntuple(j -> srow[3, j], Val(4))
@@ -144,8 +148,8 @@ function NIVolume(
             intent_p1, intent_p2, intent_p3, pixdim, SIZEOF_HDR2 + 4,
             scl_slope, scl_inter, cal_max, cal_min, slice_duration, toffset,
             slice_start, slice_end, string_tuple(descrip, Val(80)), string_tuple(aux_file, Val(24)),
-            (method2 || method3), method3, quatern_b, quatern_c, quatern_d,
-            qoffset_x, qoffset_y, qoffset_z, srow_x, srow_y, srow_z,
+            (method2 || method3), method3, q[1], q[2], q[3],
+            q[4], q[5], q[6], srow_x, srow_y, srow_z,
             slice_code, xyzt_units, intent_code, string_tuple(intent_name, Val(16)),
             to_dim_info(dim_info), ntuple(_ -> 0x00, Val(15)))
     else
@@ -160,8 +164,8 @@ function NIVolume(
             UInt8(xyzt_units),
             cal_max, cal_min, slice_duration,
             toffset, glmax, glmin, string_tuple(descrip, Val(80)), string_tuple(aux_file, Val(24)), (method2 || method3),
-            method3, quatern_b, quatern_c, quatern_d,
-            qoffset_x, qoffset_y, qoffset_z, srow_x,
+            method3, q[1], q[2], q[3],
+            q[4], q[5], q[6], srow_x,
             srow_y, srow_z, string_tuple(intent_name, Val(16)), NP1_MAGIC)
     end
     NIVolume(hdr, extensions, raw)
