@@ -117,7 +117,6 @@ end
 # returns the number of bytes written
 function write(io::IO, x::Vector{NIfTIExtension})
     n = write(io, UInt8[!isempty(x), 0, 0, 0])
-    # One write per field: a multi-argument write dispatches at run time (juliac --trim)
     for ex in x
         n += write(io, Int32(esize(ex)))
         n += write(io, ex.ecode)
