@@ -1,0 +1,27 @@
+# Built with `juliac --trim=safe` in CI, which fails on dynamic dispatch in the paths this program
+# reaches: the NIVolume constructor, niwrite and reading the header and extensions.
+using NIfTI
+
+const AFFINE = Float32[0 0 2 -2; -3 0 0 3; 0 -4 0 4]
+
+function check(path::String, data::Array{T,3}, nifti2::Bool) where {T}
+    ext = NIfTI.NIfTIExtension(Int32(6), Vector{UInt8}(codeunits("trim check")))
+    niwrite(path, NIVolume(data, [ext]; orientation=AFFINE, nifti2=nifti2))
+
+    io = NIfTI.niopen(path, "r")
+    hdr, _ = NIfTI.read_header(io)
+    exts = NIfTI.read_extensions(io, hdr.vox_offset - hdr.sizeof_hdr - 4)
+    close(io)
+
+    ok = hdr.sizeof_hdr == (nifti2 ? 540 : 348) && hdr.dim[2:4] == size(data) &&
+         hdr.qform_code == 1 && hdr.sform_code == 1 && length(exts) == 1 && exts[1].ecode == 6
+    println(Core.stdout, path, ok ? ": OK" : ": FAIL")
+    return ok
+end
+
+function (@main)(ARGS)
+    dir = isempty(ARGS) ? "." : ARGS[1]
+    ok = check(joinpath(dir, "trim.nii"), reshape(ComplexF32.(1:24), 2, 3, 4), true) &
+         check(joinpath(dir, "trim.nii.gz"), reshape(Int16.(1:24), 2, 3, 4), false)
+    return ok ? 0 : 1
+end
