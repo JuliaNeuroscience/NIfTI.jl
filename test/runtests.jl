@@ -310,6 +310,22 @@ end
     @test vol.header.pixdim[2:4] == (1, 2, 3)
     @test NIVolume(zeros(Float32, 2, 2, 2); orientation=Float32[0 -2.5 0 5; 2 0 0 6; 0 0 3 7]).header.pixdim[2:4] == (2, 2.5, 3)
     @test NIVolume(zeros(Float32, 2, 2, 2)).header.pixdim[2:4] == (1, 1, 1)
+
+    # Method 2 and Method 3 together: the qform keeps its parameters, the sform takes the matrix
+    A = Float32[0 -2.5 0 5; 2 0 0 6; 0 0 3 7]
+    vol = NIVolume(zeros(Float32, 2, 2, 2); quatern_d=1, qoffset_x=1, qoffset_y=2, qoffset_z=3, orientation=A)
+    h = vol.header
+    @test (h.qform_code, h.sform_code) == (1, 1)
+    @test (h.quatern_b, h.quatern_c, h.quatern_d) == (0, 0, 1)
+    @test (h.qoffset_x, h.qoffset_y, h.qoffset_z) == (1, 2, 3)
+    @test h.pixdim[1:4] == (1, 2, 2.5, 3)
+    @test NIVolume(zeros(Float32, 2, 2, 2); qfac=-1.0f0, quatern_d=1, orientation=A).header.pixdim[1] == -1
+    @test NIfTI.get_qform(h) ≈ [-2 0 0 1; 0 -2.5 0 2; 0 0 3 3; 0 0 0 1]
+    @test NIfTI.get_sform(h)[1:3, :] == A
+    path = joinpath(mktempdir(), "both.nii")
+    niwrite(path, vol)
+    h2 = niread(path).header
+    @test (h2.quatern_d, h2.qoffset_x, h2.srow_x) == (h.quatern_d, h.qoffset_x, h.srow_x)
 end
 
 @testset "polar decomposition of nearly singular matrices" begin
