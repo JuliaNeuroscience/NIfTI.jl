@@ -334,6 +334,17 @@ end
     niwrite(path, vol)
     h2 = niread(path).header
     @test (h2.quatern_d, h2.qoffset_x, h2.srow_x) == (h.quatern_d, h.qoffset_x, h.srow_x)
+
+    # Method 2 alone with qfac unset writes qfac 1; files with the old qfac 0 give the same qform
+    vol = NIVolume(zeros(Float32, 2, 2, 2); quatern_d=1, qoffset_x=1)
+    @test (vol.header.qform_code, vol.header.pixdim[1]) == (1, 1)
+    path = joinpath(mktempdir(), "method2.nii")
+    niwrite(path, vol)
+    @test niread(path).header.pixdim[1] == 1
+    old = deepcopy(vol.header)
+    old.pixdim = (0.0f0, old.pixdim[2:end]...)
+    @test NIfTI.get_qform(old) == NIfTI.get_qform(vol.header)
+    @test NIVolume(zeros(Float32, 2, 2, 2)).header.pixdim[1] == 0
 end
 
 @testset "polar decomposition of nearly singular matrices" begin
