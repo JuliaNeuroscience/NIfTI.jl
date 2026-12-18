@@ -147,6 +147,14 @@ GC.gc() # closes mmapped files
 
 
 
+@testset "NIVolume is read-only through indexing" begin
+    vol = NIVolume(Int16[1 2; 3 4]; scl_slope=0.5f0)
+    for f in (v -> v[1, 1] = 1, v -> v[1] = 1, v -> v .= 1, v -> fill!(v, 1))
+        @test_throws "read-only" f(vol)
+    end
+    @test vol.raw == Int16[1 2; 3 4]
+end
+
 @testset "bitpix matches datatype on write" begin
     # bitpix is the number of bits per voxel as stored, so it has to agree with
     # datatype, for every type NIfTI.jl can write.
