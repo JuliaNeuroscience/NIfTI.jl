@@ -12,10 +12,8 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: "julia"
-    directories:
-      - "/"
-      - "/docs"
-      - "/test"
+    # only the package: docs/ and test/ have no compat entries of their own
+    directory: "/"
     schedule:
       interval: "monthly"
     groups:
