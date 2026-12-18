@@ -4,9 +4,9 @@ using NIfTI
 
 const AFFINE = Float32[0 0 2 -2; -3 0 0 3; 0 -4 0 4]
 
-function check(path::String, data::Array{T,3}, nifti2::Bool) where {T}
+function check(path::String, data::Array{T,3}, nifti2::Bool, quatern_d::Float32) where {T}
     ext = NIfTI.NIfTIExtension(Int32(6), Vector{UInt8}(codeunits("trim check")))
-    niwrite(path, NIVolume(data, [ext]; orientation=AFFINE, nifti2=nifti2))
+    niwrite(path, NIVolume(data, [ext]; quatern_d=quatern_d, orientation=AFFINE, nifti2=nifti2))
 
     io = NIfTI.niopen(path, "r")
     hdr, _ = NIfTI.read_header(io)
@@ -21,7 +21,9 @@ end
 
 function (@main)(ARGS)
     dir = isempty(ARGS) ? "." : ARGS[1]
-    ok = check(joinpath(dir, "trim.nii"), reshape(ComplexF32.(1:24), 2, 3, 4), true) &
-         check(joinpath(dir, "trim.nii.gz"), reshape(Int16.(1:24), 2, 3, 4), false)
+    # a qform parameter known only at run time, so the method 2 path of NIVolume is compiled too
+    qd = Float32(length(ARGS))
+    ok = check(joinpath(dir, "trim.nii"), reshape(ComplexF32.(1:24), 2, 3, 4), true, qd) &
+         check(joinpath(dir, "trim.nii.gz"), reshape(Int16.(1:24), 2, 3, 4), false, 0.0f0)
     return ok ? 0 : 1
 end

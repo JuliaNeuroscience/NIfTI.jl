@@ -117,10 +117,6 @@ function NIVolume(
               qoffset_y != 0 || qoffset_z != 0
     method3 = orientation !== nothing
 
-    if method2 && method3
-        error("Orientation parameters for Method 2 and Method 3 are mutually exclusive")
-    end
-
     # a new variable, not a reassignment of the keyword: a reassigned variable
     # captured by the closures below would be boxed and lose its type
     srow = orientation === nothing ? zeros(Float32, 3, 4) : orientation
@@ -133,8 +129,11 @@ function NIVolume(
         slice_end = size(raw, dim_info[3]) - 1
     end
 
-    # method 3 also fills the qform from the orientation matrix
-    q = method3 ? mat44_to_quatern(srow) : (quatern_b, quatern_c, quatern_d, qoffset_x, qoffset_y, qoffset_z, 1, 1, 1, qfac)
+    # with an orientation matrix (method 3), the voxel sizes and, unless method 2 parameters
+    # are given, the qform come from it; an unset qfac then becomes 1
+    q3 = method3 ? mat44_to_quatern(srow) : (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, Float64(qfac))
+    qf = method3 && qfac == 0 ? 1.0 : Float64(qfac)
+    q = method2 ? Float64.((quatern_b, quatern_c, quatern_d, qoffset_x, qoffset_y, qoffset_z, q3[7], q3[8], q3[9], qf)) : q3
     voxsize = voxel_size === nothing ? (q[7], q[8], q[9]) : voxel_size
 
     dim = to_dim_i16(size(raw))
