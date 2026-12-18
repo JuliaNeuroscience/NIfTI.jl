@@ -370,8 +370,10 @@ function spec_violations(bytes::Vector{UInt8})
     at(T, off) = ltoh(reinterpret(T, bytes[off+1:off+sizeof(T)])[1])
     v = String[]
     check(ok, msg) = ok || push!(v, msg)
+    length(bytes) >= 4 || return ["file has $(length(bytes)) bytes"]
     sz = at(Int32, 0)
     sz in (348, 540) || return ["sizeof_hdr is $sz"]
+    length(bytes) >= sz + 4 || return ["file has $(length(bytes)) bytes, header and extender $(sz + 4)"]
     n2 = sz == 540
     I, F, C = n2 ? (Int64, Float64, Int32) : (Int16, Float32, Int16)
     o = n2 ? (magic=4, datatype=12, bitpix=14, dim=16, pixdim=104, vox_offset=168, qform=344,
@@ -389,12 +391,15 @@ function spec_violations(bytes::Vector{UInt8})
     check(get(SPEC_BITPIX, dt, -1) == bp, "bitpix $bp does not match datatype $dt")
 
     # the data start after the header, the 4-byte extender and the extensions, at a multiple of 16
-    voxoff = Int(at(n2 ? Int64 : Float32, o.vox_offset))
+    raw = at(n2 ? Int64 : Float32, o.vox_offset)
+    isinteger(raw) && 0 <= raw <= typemax(Int32) || return push!(v, "vox_offset is $raw")
+    voxoff = Int(raw)
     check(voxoff >= sz + 4 && voxoff % 16 == 0, "vox_offset is $voxoff")
     check(bytes[sz+1] in (0, 1), "extension[0] is $(bytes[sz+1])")
     p = sz + 4
     if bytes[sz+1] == 1
-        while p + 8 <= voxoff
+        check(voxoff > sz + 4, "extension[0] is 1 without an extension")
+        while p + 8 <= min(voxoff, length(bytes))
             es = at(Int32, p)
             check(es >= 16 && es % 16 == 0, "esize is $es")
             es >= 16 || break
@@ -412,11 +417,11 @@ function spec_violations(bytes::Vector{UInt8})
         check(pixdim[1] in (-1, 1), "qform without qfac of -1 or 1: pixdim[0] is $(pixdim[1])")
         q = [at(F, o.quatern + k * sizeof(F)) for k in 0:2]
         check(sum(abs2, q) <= 1 + 1e-6, "quaternion b, c, d longer than 1")
-        check(all(>(0), pixdim[2:min(nd, 3)+1]), "voxel sizes $(pixdim[2:4]) not positive")
     end
+    check(all(>(0), pixdim[2:min(nd, 3)+1]), "voxel sizes $(pixdim[2:4]) not positive")
     sl, un = at(n2 ? Int32 : UInt8, o.slice_code), at(n2 ? Int32 : UInt8, o.xyzt_units)
     check(0 <= sl <= 6, "slice_code is $sl")
-    check(un & 0x07 in 0:3 && un & 0x38 in (0, 8, 16, 24, 32, 40, 48) && un & ~0x3f == 0,
+    check(0 <= un <= 0x3f && un & 0x07 in 0:3 && un & 0x38 in (0, 8, 16, 24, 32, 40, 48),
           "xyzt_units is $un")
     return v
 end
@@ -444,16 +449,29 @@ end
     for kw in ((orientation=A,), (orientation=A, qfac=-1.0f0, quatern_d=1), (quatern_d=1, qoffset_x=2),
                (voxel_size=(1, 2, 3),),
                (time_step=2, xyzt_units=Int8(10)), (slice_code=Int8(1), dim_info=(1, 2, 3)))
-        @test spec_violations(NIVolume(rand(Int16, 2, 3, 4, 2); kw...), false) == String[]
+        for nifti2 in (false, true)
+            @test spec_violations(NIVolume(rand(Int16, 2, 3, 4, 2); nifti2=nifti2, kw...), false) == String[]
+        end
     end
     # the checks themselves catch broken files
-    path = joinpath(mktempdir(), "broken.nii")
-    niwrite(path, NIVolume(rand(Float32, 2, 3, 4)))
-    good = read(path)
-    for (off, val, rule) in ((72, UInt8[16, 0], "bitpix"), (108, reinterpret(UInt8, [Float32(356)]), "vox_offset"),
-                             (344, UInt8[0x6e, 0x69, 0x31, 0x00], "magic"), (40, UInt8[9, 0], "dim[0]"))
-        bad = copy(good)
+    function broken(off, val, rule, nifti2)
+        path = joinpath(mktempdir(), "broken.nii")
+        niwrite(path, NIVolume(rand(Float32, 2, 3, 4); orientation=A, nifti2=nifti2))
+        bad = read(path)
         bad[off+1:off+length(val)] = val
-        @test any(startswith(rule), spec_violations(bad))
+        return any(startswith(rule), spec_violations(bad))
     end
+    f32(x) = reinterpret(UInt8, [Float32(x)])
+    i32(x) = reinterpret(UInt8, [Int32(x)])
+    for (off, val, rule) in ((72, UInt8[16, 0], "bitpix"), (108, f32(356), "vox_offset"), (108, f32(352.5), "vox_offset"),
+                             (344, UInt8[0x6e, 0x69, 0x31, 0x00], "magic"), (40, UInt8[9, 0], "dim[0]"),
+                             (76, f32(0), "qform without qfac"), (348, UInt8[1], "extension[0]"),
+                             (123, UInt8[0x40], "xyzt_units"))
+        @test broken(off, val, rule, false)
+    end
+    for (off, val, rule) in ((104, reinterpret(UInt8, [0.0]), "qform without qfac"), (344, i32(7), "qform_code"),
+                             (496, i32(7), "slice_code"), (500, i32(0x112), "xyzt_units"))
+        @test broken(off, val, rule, true)
+    end
+    @test spec_violations(UInt8[]) == ["file has 0 bytes"]
 end
