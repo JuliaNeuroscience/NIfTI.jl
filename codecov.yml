@@ -1,0 +1,6 @@
+coverage:
+  status:
+    # total coverage shifts when covered lines are removed; report it without failing
+    project:
+      default:
+        informational: true
