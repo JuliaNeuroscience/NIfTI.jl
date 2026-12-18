@@ -130,9 +130,9 @@ function NIVolume(
     end
 
     # with an orientation matrix (method 3), the voxel sizes and, unless method 2 parameters
-    # are given, the qform come from it; an unset qfac then becomes 1
+    # are given, the qform come from it; with a qform, an unset qfac becomes 1
     q3 = method3 ? mat44_to_quatern(srow) : (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, Float64(qfac))
-    qf = method3 && qfac == 0 ? 1.0 : Float64(qfac)
+    qf = qfac == 0 ? 1.0 : Float64(qfac)
     q = method2 ? Float64.((quatern_b, quatern_c, quatern_d, qoffset_x, qoffset_y, qoffset_z, q3[7], q3[8], q3[9], qf)) : q3
     voxsize = voxel_size === nothing ? (q[7], q[8], q[9]) : voxel_size
 
