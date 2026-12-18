@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    cooldown:
+      default-days: 14
+    groups:
+      # one pull request per month for all action updates
+      github-actions:
+        patterns:
+          - "*"
+  - package-ecosystem: "julia"
+    # only the package: docs/ and test/ have no compat entries of their own
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      julia:
+        patterns:
+          - "*"
