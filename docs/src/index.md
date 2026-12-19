@@ -1,6 +1,7 @@
 # NIfTI.jl
 
-NIfTI.jl reads and writes NIfTI-1 and NIfTI-2 files (`.nii`, `.nii.gz`, `.hdr`/`.img`).
+NIfTI.jl reads NIfTI-1 and NIfTI-2 files (`.nii`, `.nii.gz`, `.hdr`/`.img`) and writes them as
+`.nii` or `.nii.gz`.
 
 ## Reading
 
@@ -15,7 +16,8 @@ size(vol), voxel_size(vol.header)
 
 `vol.header` holds the header, `vol.extensions` the extensions and `vol.raw` the data as stored.
 Indexing `vol[...]` returns values scaled by `scl_slope` and `scl_inter`; `vol.raw[...]` returns
-them unscaled. `niread(path; mmap=true)` maps the data instead of reading it.
+them unscaled. For an uncompressed `.nii`, `niread(path; mmap=true)` maps the data instead of
+reading it.
 
 ## Orientation
 
