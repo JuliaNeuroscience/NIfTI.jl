@@ -1,0 +1,7 @@
+[deps]
+Makie = "ee78f7c6-11fb-53f2-987a-cfe4a2b5a57a"
+NIfTI = "a3a9e032-41b5-5fc4-967a-a6b7a19844d3"
+Test = "8dfed614-e7f6-5b5c-a12d-7d2a83c80b1a"
+
+[sources]
+NIfTI = {path = "../.."}

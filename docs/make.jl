@@ -11,6 +11,7 @@ makedocs(;
     ),
     pages=[
         "Home" => "index.md",
+        "Viewing" => "viewing.md",
         "API" => "api.md",
     ],
 )
