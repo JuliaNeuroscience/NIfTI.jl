@@ -7,7 +7,7 @@ makedocs(;
     sitename="NIfTI.jl",
     format=Documenter.HTML(;
         prettyurls=get(ENV, "CI", "false") == "true",
-        canonical="https://JuliaNeuroscience.github.io/NIfTI.jl",
+        canonical="https://JuliaNeuroscience.github.io/NIfTI.jl/stable/",
     ),
     pages=[
         "Home" => "index.md",
