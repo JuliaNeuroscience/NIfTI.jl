@@ -1,13 +1,14 @@
 module NIfTIMakieExt
 
-using NIfTI: NIVolume, voxel_size
+using NIfTI: NIfTI, NIVolume, voxel_size
 using Makie: Makie, (..)
 
 # Voxel centres along each voxel axis in mm, starting at 0 like voxel indices in the affine;
-# a voxel size that is not positive is taken as 1
+# a voxel size that is not positive is taken as 1 in the units of the header
 function centres(vol::NIVolume)
     vs = voxel_size(vol.header)
-    return ntuple(i -> (0:size(vol, i)-1) .* (vs[i] > 0 ? Float32(vs[i]) : 1.0f0), 3)
+    unit = NIfTI.to_spatial_multiplier(Float32, vol.header.xyzt_units)
+    return ntuple(i -> (0:size(vol, i)-1) .* (vs[i] > 0 ? Float32(vs[i]) : unit), 3)
 end
 
 data(vol::NIVolume{<:Real,3}) = Array{Float32}(vol)

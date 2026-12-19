@@ -15,5 +15,14 @@ using NIfTI, Makie, Test
     @test xs == [0, 2] && ys == [0, 1, 2] && zs == [0, 0.5, 1, 1.5]
     @test v == 2 .* data .+ 1
 
+    x, y, z, v = Makie.convert_arguments(Makie.Contour, vol)
+    @test (x[1], x[2]) == (-1, 3)
+
+    # a voxel size of 0 is taken as 1 mm
+    xs, ys, zs, v = Makie.convert_arguments(Makie.VolumeSlices, NIVolume(data; voxel_size=(0, 1, 1)))
+    @test xs == [0, 1]
+
+    @test volume(vol) isa Makie.FigureAxisPlot
+
     @test_throws "abs.(vol)" Makie.convert_arguments(Makie.Volume, NIVolume(rand(ComplexF32, 2, 2, 2)))
 end

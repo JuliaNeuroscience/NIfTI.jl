@@ -17,10 +17,8 @@ vol = NIVolume(Int16.(data); voxel_size=(2, 2, 3))
 
 fig = Figure()
 ax = Axis3(fig[1, 1]; aspect=:data, xlabel="mm", ylabel="mm", zlabel="mm")
-plt = volumeslices!(ax, vol; bbox_visible=false)
-plt[:update_yz][](32)  # slices through the centre, as voxel indices
-plt[:update_xz][](32)
-plt[:update_xy][](20)
+# slices through the centre, given as voxel indices
+volumeslices!(ax, vol; bbox_visible=false, yz_index=32, xz_index=32, xy_index=20)
 save("phantom.png", fig); nothing  # hide
 ```
 
@@ -34,9 +32,10 @@ array and plots on voxel indices.
 For interactive viewing in the browser, VS Code or Pluto,
 [Niivue.jl](https://github.com/korbinian90/Niivue.jl) shows arrays and NIfTI files in the
 [NiiVue](https://github.com/niivue/niivue) WebGL viewer, which applies the orientation in the
-header:
+header. It is not registered yet:
 
 ```julia
+using Pkg; Pkg.add(url="https://github.com/korbinian90/Niivue.jl")
 using Niivue
 niivue("my.nii.gz")
 ```
