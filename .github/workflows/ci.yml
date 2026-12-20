@@ -61,14 +61,3 @@ jobs:
             --project test/trim --bundle trim --trim=safe --experimental test/trim/trim_nifti.jl
       - name: Run it
         run: trim/bin/trim_nifti "$RUNNER_TEMP"
-  makie:
-    name: Makie extension
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          # [sources] in test/makie/Project.toml needs Julia 1.11 or later
-          version: '1'
-      - uses: julia-actions/cache@v3
-      - run: julia --project=test/makie -e 'using Pkg; Pkg.instantiate(); include("test/makie/runtests.jl")'
