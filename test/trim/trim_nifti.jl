@@ -1,12 +1,14 @@
 # Built with `juliac --trim=safe` in CI, which fails on dynamic dispatch in the paths this program
-# reaches: the NIVolume constructor, niwrite and reading the header and extensions.
+# reaches: the NIVolume constructor, niwrite, reading the header and extensions, getaffine and
+# orientation.
 using NIfTI
 
 const AFFINE = Float32[0 0 2 -2; -3 0 0 3; 0 -4 0 4]
 
 function check(path::String, data::Array{T,3}, nifti2::Bool, quatern_d::Float32) where {T}
     ext = NIfTI.NIfTIExtension(Int32(6), Vector{UInt8}(codeunits("trim check")))
-    niwrite(path, NIVolume(data, [ext]; quatern_d=quatern_d, orientation=AFFINE, nifti2=nifti2))
+    vol = NIVolume(data, [ext]; quatern_d=quatern_d, orientation=AFFINE, nifti2=nifti2)
+    niwrite(path, vol)
 
     io = NIfTI.niopen(path, "r")
     hdr, _ = NIfTI.read_header(io)
@@ -14,7 +16,9 @@ function check(path::String, data::Array{T,3}, nifti2::Bool, quatern_d::Float32)
     close(io)
 
     ok = hdr.sizeof_hdr == (nifti2 ? 540 : 348) && hdr.dim[2:4] == size(data) &&
-         hdr.qform_code == 1 && hdr.sform_code == 1 && length(exts) == 1 && exts[1].ecode == 6
+         hdr.qform_code == 1 && hdr.sform_code == 1 && length(exts) == 1 && exts[1].ecode == 6 &&
+         getaffine(hdr)[1:3, :] == AFFINE && getaffine(vol)[1:3, :] == AFFINE &&
+         NIfTI.orientation(hdr) == (:anterior, :superior, :left)
     println(Core.stdout, path, ok ? ": OK" : ": FAIL")
     return ok
 end
