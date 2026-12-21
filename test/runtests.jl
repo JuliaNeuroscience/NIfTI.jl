@@ -359,3 +359,5 @@ end
     # a singular matrix is perturbed to a rotation
     @test all(isfinite, NIfTI.mat44_to_quatern([1.0 1 0 0; 0 0 0 0; 0 0 1 0]))
 end
+
+include("spec.jl")
