@@ -273,7 +273,7 @@ end
     getindex(f.raw, idx...,) * f.header.scl_slope + f.header.scl_inter
 
 # Indexing returns scaled data, so writing through it would need the inverse scaling
-Base.setindex!(::NIVolume, v, idx::Vararg{Int}) =
+Base.setindex!(::NIVolume, v, idx...) =
     error("NIVolume is read-only through indexing, because vol[...] returns scaled values ",
           "(raw * scl_slope + scl_inter). Write stored values to vol.raw, ",
           "or create a new NIVolume from an array.")
