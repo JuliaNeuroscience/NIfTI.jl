@@ -85,8 +85,8 @@ image_tests(GZIPPED_HDR, false)
 end
 
 @testset "voxel_size converts to mm" begin
-    # spatial codes of xyzt_units: 0 unknown, 1 meter, 2 mm, 3 micron; 16 is msec
-    for (code, mm) in (0 => 2, 1 => 2000, 2 => 2, 3 => 0.002), nifti2 in (false, true)
+    # spatial codes of xyzt_units: 0 unknown, 1 meter, 2 mm, 3 micron, 5 undefined; 16 is msec
+    for (code, mm) in (0 => 2, 1 => 2000, 2 => 2, 3 => 0.002, 5 => 2), nifti2 in (false, true)
         vol = NIVolume(zeros(Float32, 2, 2, 2); voxel_size=(2, 2, 2), xyzt_units=code + 16, nifti2=nifti2)
         @test all(voxel_size(vol.header) .≈ mm)
     end
