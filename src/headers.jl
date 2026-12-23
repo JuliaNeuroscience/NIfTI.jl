@@ -281,6 +281,7 @@ slicedim(x) = slicedim(header(x))
 
 # Size of the volume as N dimensions: missing ones are 1, additional ones have to be 1
 function to_dimensions(hdr::NIfTIHeader, ::Val{N}) where {N}
+    1 <= N <= 7 || throw(ArgumentError("a NIfTI volume has 1 to 7 dimensions"))
     dim = hdr.dim
     nd = Int(dim[1])
     1 <= nd <= 7 || throw(ArgumentError("invalid number of dimensions in the NIfTI header"))

@@ -232,13 +232,18 @@ end
 # Open a NIfTI file and read all but the volume. The returned stream is at the start of the volume.
 function open_data(file::AbstractString, mode::AbstractString)
     io = niopen(file, mode)
-    hdr, swapped = read_header(io)
-    ex = read_extensions(io, hdr.vox_offset - hdr.sizeof_hdr - 4)
-    if hdr.magic === NP1_MAGIC || hdr.magic === NP2_MAGIC
-        return io, hdr, swapped, ex
+    try
+        hdr, swapped = read_header(io)
+        ex = read_extensions(io, hdr.vox_offset - hdr.sizeof_hdr - 4)
+        if hdr.magic === NP1_MAGIC || hdr.magic === NP2_MAGIC
+            return io, hdr, swapped, ex
+        end
+        close(io)
+        return niopen(hdr_to_img(file), mode), hdr, swapped, ex
+    catch
+        close(io)
+        rethrow()
     end
-    close(io)
-    return niopen(hdr_to_img(file), mode), hdr, swapped, ex
 end
 
 # Look for a gzip header in an IOStream
@@ -291,7 +296,7 @@ vol = niread("phase.nii.gz", NIVolume{Float32,3})
 ```
 """
 function niread(file::AbstractString, ::Type{NIVolume{T,N}}; mmap::Bool=false) where {T,N}
-    T <: Union{Float32,Float64,ComplexF32,ComplexF64} ||
+    T === Float32 || T === Float64 || T === ComplexF32 || T === ComplexF64 ||
         throw(ArgumentError("the element type has to be Float32, Float64, ComplexF32 or ComplexF64"))
     io, hdr, swapped, ex = open_data(file, "r")
     try

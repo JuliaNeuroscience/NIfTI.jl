@@ -191,7 +191,16 @@ img = niread(joinpath(dirname(@__FILE__), "data/avg152T1_LR_nifti.nii.gz"))
     @test_throws ArgumentError niread(file, NIVolume{Float64,3}; mmap=true)
     @test_throws ArgumentError niread(GZIPPED_NII, NIVolume{Float32,4}; mmap=true)
 
-    @test_throws ArgumentError niread(file, NIVolume{Int16,3})
+    for V in (NIVolume{Int16,3}, NIVolume{Union{Float32,Float64},3}, NIVolume{Float32,8})
+        @test_throws ArgumentError niread(file, V)
+    end
+
+    # the file is closed after an error
+    file = path()
+    write(file, zeros(UInt8, 400))
+    @test_throws ErrorException niread(file, NIVolume{Float32,3})
+    rm(file)
+    @test !isfile(file)
 end
 
 GC.gc() # closes mmapped files
