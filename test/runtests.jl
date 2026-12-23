@@ -130,6 +130,70 @@ cp(WRITE, VERIFY_WRITE)
 img = niread(joinpath(dirname(@__FILE__), "data/avg152T1_LR_nifti.nii.gz"))
 @test size(img) == (91, 109, 91)
 
+@testset "typed read" begin
+    path(ext=".nii") = joinpath(TEMP_DIR_NAME, tempname() * ext)
+
+    # same data and header as niread(file), for every datatype
+    for S in (Bool, UInt8, Int8, Int16, UInt16, Int32, UInt32, Int64, UInt64, Float32, Float64, ComplexF32, ComplexF64),
+        nifti2 in (false, true), ext in (".nii", ".nii.gz")
+
+        raw = S <: Integer ? rand(S, 3, 5, 7) : rand(S, 3, 5, 7) .* 100
+        file = path(ext)
+        niwrite(file, NIVolume(raw, [NIfTI.NIfTIExtension(6, UInt8[1, 2, 3])]; scl_slope=2, scl_inter=1, nifti2=nifti2))
+        ref = niread(file)
+        for T in (S <: Complex ? (ComplexF32,) : S === Int16 ? (Float32, Float64, ComplexF32) : (Float32,))
+            vol = @inferred niread(file, NIVolume{T,3})
+            @test vol isa NIVolume{T,3,Array{T,3}}
+            @test vol.raw == T.(raw)
+            @test vol[2, 3, 4] ≈ 2 * T(raw[2, 3, 4]) + 1
+            @test vol.header.scl_slope == ref.header.scl_slope && vol.header.pixdim == ref.header.pixdim
+            @test vol.header.datatype == NIfTI.eltype_to_int16(T)
+            @test only(vol.extensions).edata == only(ref.extensions).edata
+        end
+        S <: Complex && @test_throws ArgumentError niread(file, NIVolume{Float32,3})
+    end
+
+    # reference files: dual storage and big endian
+    for file in (NII, HDR, GZIPPED_HDR)
+        @test niread(file, NIVolume{Float32,4}).raw == niread(file).raw
+    end
+    be = joinpath(dirname(@__FILE__), "data/avg152T1_LR_nifti.nii.gz")
+    @test niread(be, NIVolume{Float32,3}).raw == niread(be).raw
+    for S in (Int16, Float32, ComplexF64)
+        raw = rand(S, 3, 4)
+        file = path()
+        open(file, "w") do io
+            write(io, NIfTI.byteswap(NIfTI.niupdate(NIVolume(raw)).header), zeros(UInt8, 4), hton.(raw))
+        end
+        T = S <: Complex ? ComplexF64 : Float32
+        @test niread(file, NIVolume{T,2}).raw == niread(file).raw == raw
+        @test_throws ArgumentError niread(file, NIVolume{T,2}; mmap=true)
+    end
+
+    # blocks of the conversion
+    raw = rand(Int16, 300, 300)
+    file = path()
+    niwrite(file, NIVolume(raw))
+    @test niread(file, NIVolume{Float32,2}).raw == raw
+
+    # number of dimensions
+    @test size(niread(file, NIVolume{Float32,5})) == (300, 300, 1, 1, 1)
+    @test_throws DimensionMismatch niread(file, NIVolume{Float32,1})
+    niwrite(file, NIVolume(ones(Float32, 2, 1, 3, 1, 1)))
+    @test size(niread(file, NIVolume{Float32,3})) == (2, 1, 3)
+    @test_throws DimensionMismatch niread(file, NIVolume{Float32,2})
+    vol = niread(file, NIVolume{Float32,3})
+    niwrite(file, vol)
+    @test size(niread(file)) == (2, 1, 3)
+
+    # memory mapping
+    @test niread(file, NIVolume{Float32,3}; mmap=true).raw == ones(2, 1, 3)
+    @test_throws ArgumentError niread(file, NIVolume{Float64,3}; mmap=true)
+    @test_throws ArgumentError niread(GZIPPED_NII, NIVolume{Float32,4}; mmap=true)
+
+    @test_throws ArgumentError niread(file, NIVolume{Int16,3})
+end
+
 GC.gc() # closes mmapped files
 
 @test NIfTI._dir2ori(-1.0, 0.0, 0.0,

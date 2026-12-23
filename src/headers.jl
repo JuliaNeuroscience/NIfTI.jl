@@ -278,3 +278,14 @@ image related metadata.
 """
 slicedim(x::NIfTIHeader) = Int((getfield(x, :dim_info) >> 0x04) & 0x03)
 slicedim(x) = slicedim(header(x))
+
+# Size of the volume as N dimensions: missing ones are 1, additional ones have to be 1
+function to_dimensions(hdr::NIfTIHeader, ::Val{N}) where {N}
+    dim = hdr.dim
+    nd = Int(dim[1])
+    1 <= nd <= 7 || throw(ArgumentError("invalid number of dimensions in the NIfTI header"))
+    for i in N+1:nd
+        dim[i+1] == 1 || throw(DimensionMismatch("the NIfTI file has more dimensions than requested"))
+    end
+    return ntuple(i -> i <= nd ? Int(dim[i+1]) : 1, Val(N))
+end
