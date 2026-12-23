@@ -18,9 +18,9 @@ end
            (x31 * y13 + x32 * y23 + x33 * y33)    # z33
 end
 
-# 4x4 Float32 affine from its first three rows, given row by row; the last row is [0 0 0 1]
-function _affine44(r::Vararg{Real,12})
-    m = zeros(Float32, 4, 4)
+# 4x4 affine from its first three rows, given row by row; the last row is [0 0 0 1]
+function _affine44(::Type{T}, r::Vararg{Real,12}) where {T}
+    m = zeros(T, 4, 4)
     for i in 1:3, j in 1:4
         m[i, j] = r[4 * (i - 1) + j]
     end
@@ -28,21 +28,23 @@ function _affine44(r::Vararg{Real,12})
     return m
 end
 
-get_sform(x::NIVolume) = get_sform(x.header)
-function get_sform(hdr::NIfTIHeader)
+get_sform(x) = get_sform(Float32, x)
+get_sform(::Type{T}, x::NIVolume) where {T<:AbstractFloat} = get_sform(T, x.header)
+function get_sform(::Type{T}, hdr::NIfTIHeader) where {T<:AbstractFloat}
     if hdr.sform_code > 0
-        return _affine44(hdr.srow_x..., hdr.srow_y..., hdr.srow_z...)
+        return _affine44(T, hdr.srow_x..., hdr.srow_y..., hdr.srow_z...)
     else
         # TODO there's no sform in this case, should we just throw an error?
         return nothing
     end
 end
 
-get_qform(x::NIVolume) = get_qform(x.header)
-function get_qform(hdr::NIfTIHeader)
+get_qform(x) = get_qform(Float32, x)
+get_qform(::Type{T}, x::NIVolume) where {T<:AbstractFloat} = get_qform(T, x.header)
+function get_qform(::Type{T}, hdr::NIfTIHeader) where {T<:AbstractFloat}
     if hdr.qform_code <= 0
         z = zero(hdr.pixdim[1])
-        return _affine44(
+        return _affine44(T,
             hdr.pixdim[2], z, z, z,
             z, hdr.pixdim[3], z, z,
             z, z, hdr.pixdim[4], z)
@@ -55,9 +57,11 @@ function get_qform(hdr::NIfTIHeader)
         else
             dz = hdr.pixdim[4]
         end
-        b = hdr.quatern_b
-        c = hdr.quatern_c
-        d = hdr.quatern_d
+        # compute at least in the precision of the header
+        F = promote_type(T, typeof(hdr.quatern_b))
+        b = F(hdr.quatern_b)
+        c = F(hdr.quatern_c)
+        d = F(hdr.quatern_d)
         b2 = b*b
         c2 = c*c
         d2 = d*d
@@ -71,30 +75,33 @@ function get_qform(hdr::NIfTIHeader)
         else
             a = sqrt(a)   # angle = 2*arccos(a)
         end
-        return _affine44(
+        return _affine44(T,
             (a*a+b*b-c*c-d*d)*dx,  (2*b*c-2*a*d)*dy,      (2*b*d+2*a*c)*dz,     hdr.qoffset_x,
             (2*b*c+2*a*d)*dx,      (a*a+c*c-b*b-d*d)*dy,  (2*c*d-2*a*b)*dz,     hdr.qoffset_y,
             (2*b*d-2*a*c)*dx,      (2*c*d+2*a*b)*dy,      (a*a+d*d-c*c-b*b)*dz, hdr.qoffset_z)
     end
 end
 """
-    getaffine(x::NIVolume)
+    getaffine([T=Float32,] x::NIVolume)
 
 Gets a 4x4 affine transformation volume's header's sform
 """
-getaffine(x::NIVolume) = getaffine(x.header)
+getaffine(x::NIVolume) = getaffine(Float32, x)
+getaffine(::Type{T}, x::NIVolume) where {T<:AbstractFloat} = getaffine(T, x.header)
 
 # Convert a NIfTI header to a 4x4 affine transformation matrix
 """
-    getaffine(hdr::NIfTIHeader)
+    getaffine([T=Float32,] hdr::NIfTIHeader)
 
-Gets a 4x4 affine transformation matrix from a header's sform
+Gets a 4x4 affine transformation matrix with element type `T` from a header's sform, or from its
+qform if there is no sform. `Float64` keeps the precision of a NIfTI-2 header.
 """
-function getaffine(hdr::NIfTIHeader)
+getaffine(hdr::NIfTIHeader) = getaffine(Float32, hdr)
+function getaffine(::Type{T}, hdr::NIfTIHeader) where {T<:AbstractFloat}
     if hdr.sform_code > 0
-        return get_sform(hdr)
+        return _affine44(T, hdr.srow_x..., hdr.srow_y..., hdr.srow_z...)
     else
-        return get_qform(hdr)
+        return get_qform(T, hdr)
     end
 end
 
