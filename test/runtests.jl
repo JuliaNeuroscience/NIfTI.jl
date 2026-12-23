@@ -165,6 +165,18 @@ Base.setindex!(vol::NIVolume{Float64,1}, v, i...) = setindex!(vol.raw, v, i...)
     @test vol.raw == [1, 2, 2]
 end
 
+@testset "indexing returns the element type of the volume" begin
+    for raw in (Int16[1 2; 3 4], Float32[1 2; 3 4], Float64[1 2; 3 4], ComplexF32[1 2; 3 4], [true false; true true]),
+        slope in (0, 1), nifti2 in (false, true)
+
+        vol = NIVolume(raw; scl_slope=slope, nifti2=nifti2)
+        @test @inferred(vol[1, 2]) isa eltype(vol)
+        @test vol[1, 2] == raw[1, 2]
+        @test Array(vol) == raw
+    end
+    @test NIVolume(Int16[1 2; 3 4]; scl_slope=0.5, scl_inter=1, nifti2=true)[2, 2] === 3.0f0
+end
+
 @testset "bitpix matches datatype on write" begin
     # bitpix is the number of bits per voxel as stored, so it has to agree with
     # datatype, for every type NIfTI.jl can write.
