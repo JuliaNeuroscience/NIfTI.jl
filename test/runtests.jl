@@ -156,7 +156,7 @@ GC.gc() # closes mmapped files
     @test vol.raw == Int16[1 2; 3 4]
 end
 
-# MriResearchTools defines such a method for floating-point volumes
+# As another package could define it for its own use
 Base.setindex!(vol::NIVolume{Float64,1}, v, i...) = setindex!(vol.raw, v, i...)
 @testset "a more specific setindex! of another package is not ambiguous" begin
     vol = NIVolume(zeros(3))
