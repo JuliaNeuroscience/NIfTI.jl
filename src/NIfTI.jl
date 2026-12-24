@@ -300,8 +300,7 @@ function niread(file::AbstractString, ::Type{NIVolume{T,N}}; mmap::Bool=false) w
         throw(ArgumentError("the element type has to be Float32, Float64, ComplexF32 or ComplexF64"))
     io, hdr, swapped, ex = open_data(file, "r")
     try
-        raw = mmap ? mmap_data(io, hdr, Array{T,N}; swapped=swapped) :
-              read_data(io, hdr, Array{T,N}; swapped=swapped)
+        raw = read_data(io, hdr, Array{T,N}; swapped=swapped, mmap=mmap)
         return niupdate(NIVolume(hdr, ex, raw))
     finally
         close(io)

@@ -189,18 +189,23 @@ img = niread(joinpath(dirname(@__FILE__), "data/avg152T1_LR_nifti.nii.gz"))
     # memory mapping
     @test niread(file, NIVolume{Float32,3}; mmap=true).raw == ones(2, 1, 3)
     @test_throws ArgumentError niread(file, NIVolume{Float64,3}; mmap=true)
-    @test_throws ArgumentError niread(GZIPPED_NII, NIVolume{Float32,4}; mmap=true)
+    gz = path(".nii.gz")
+    niwrite(gz, NIVolume(ones(Float32, 2, 2)))
+    @test_throws ErrorException niread(gz, NIVolume{Float32,2}; mmap=true)
 
     for V in (NIVolume{Int16,3}, NIVolume{Union{Float32,Float64},3}, NIVolume{Float32,8})
         @test_throws ArgumentError niread(file, V)
     end
 
-    # the file is closed after an error
-    file = path()
-    write(file, zeros(UInt8, 400))
-    @test_throws ErrorException niread(file, NIVolume{Float32,3})
-    rm(file)
-    @test !isfile(file)
+    # the file is closed after an error: empty, no NIfTI file, no data, no .img file
+    no_data = codeunits(sprint(write, NIVolume(ones(Float32, 2, 2))))[1:end-1]
+    for (content, ext) in (UInt8[] => ".nii", zeros(UInt8, 400) => ".nii", no_data => ".nii", read(HDR) => ".hdr")
+        file = path(ext)
+        write(file, content)
+        @test_throws Exception niread(file, NIVolume{Float32,4})
+        rm(file)
+        @test !isfile(file)
+    end
 end
 
 GC.gc() # closes mmapped files
