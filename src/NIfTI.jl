@@ -257,7 +257,8 @@ function niread(file::AbstractString; mmap::Bool=false, mode::AbstractString="r"
         vol = read_volume(io, to_eltype(hdr.datatype), to_dimensions(hdr.dim), mmap)
     else
         img = niopen(hdr_to_img(file), mode)
-        skip_bytes(img, hdr.vox_offset) # counted from the start of the .img file
+        # counted from the start of the .img file
+        hdr.vox_offset > 0 && skip(img, trunc(Int, hdr.vox_offset))
         vol = read_volume(img, to_eltype(hdr.datatype), to_dimensions(hdr.dim), mmap)
     end
 

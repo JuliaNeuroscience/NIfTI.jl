@@ -88,9 +88,6 @@ On-disk size of an extension in bytes: the 8 bytes of `esize` and `ecode` plus
 """
 esize(ex::NIfTIExtension) = (8 + length(ex.edata) + 15) & ~15
 
-# Read and discard, because gzip streams do not skip
-skip_bytes(io, n) = read(io, max(trunc(Int, n), 0))
-
 function read_extensions(io, n)
     ret = NIfTIExtension[]
     if eof(io)
@@ -102,7 +99,7 @@ function read_extensions(io, n)
         read(io, UInt8)
         read(io, UInt8)
         if b1 === zero(UInt8)
-            skip_bytes(io, n) # the volume starts at vox_offset
+            n > 0 && skip(io, trunc(Int, n)) # the volume starts at vox_offset
             return ret
         else
             counter = 0

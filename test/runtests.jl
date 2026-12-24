@@ -262,14 +262,27 @@ end
         # dual file storage: vox_offset counts from the start of the .img file
         hdr.magic = nifti2 ? NIfTI.NI2_MAGIC : NIfTI.NI1_MAGIC
         hdr.vox_offset = 32
-        write(stem * ".hdr", sprint(write, hdr))
+        write(stem * ".hdr", sprint(write, hdr), zeros(UInt8, 4))
         write(stem * ".img", fill(0x01, 32), data)
 
         for ext in (".nii", ".nii.gz", ".hdr")
             @test niread(stem * ext).raw == data
         end
-        @test copy(niread(stem * ".nii"; mmap=true).raw) == data
-        @test copy(niread(stem * ".hdr"; mmap=true).raw) == data
+        @test niread(stem * ".nii"; mmap=true).raw == data
+        @test niread(stem * ".hdr"; mmap=true).raw == data
+
+        # a vox_offset below the minimum counts as the minimum
+        for vox_offset in (nifti2 ? (0, -16) : (0, -16, NaN))
+            hdr.vox_offset = vox_offset
+            hdr.magic = nifti2 ? NIfTI.NI2_MAGIC : NIfTI.NI1_MAGIC
+            low = tempname()
+            write(low * ".hdr", sprint(write, hdr))
+            write(low * ".img", data)
+            @test niread(low * ".hdr").raw == data
+            hdr.magic = nifti2 ? NIfTI.NP2_MAGIC : NIfTI.NP1_MAGIC
+            write(low * ".nii", sprint(write, hdr), zeros(UInt8, 4), data)
+            @test niread(low * ".nii").raw == data
+        end
     end
 end
 
