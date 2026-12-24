@@ -149,10 +149,20 @@ GC.gc() # closes mmapped files
 
 @testset "NIVolume is read-only through indexing" begin
     vol = NIVolume(Int16[1 2; 3 4]; scl_slope=0.5f0)
-    for f in (v -> v[1, 1] = 1, v -> v[1] = 1, v -> v .= 1, v -> fill!(v, 1))
+    for f in (v -> v[1, 1] = 1, v -> v[1] = 1, v -> v[CartesianIndex(1, 1)] = 1,
+              v -> v[:, 1] .= 1, v -> v .= 1, v -> fill!(v, 1))
         @test_throws "read-only" f(vol)
     end
     @test vol.raw == Int16[1 2; 3 4]
+end
+
+# As another package could define it for its own use
+Base.setindex!(vol::NIVolume{Float64,1}, v, i...) = setindex!(vol.raw, v, i...)
+@testset "a more specific setindex! of another package is not ambiguous" begin
+    vol = NIVolume(zeros(3))
+    vol[1] = 1
+    vol[2:3] .= 2
+    @test vol.raw == [1, 2, 2]
 end
 
 @testset "bitpix matches datatype on write" begin
