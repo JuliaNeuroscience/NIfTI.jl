@@ -256,7 +256,9 @@ function niread(file::AbstractString; mmap::Bool=false, mode::AbstractString="r"
     if hdr.magic === NP1_MAGIC || hdr.magic == NP2_MAGIC
         vol = read_volume(io, to_eltype(hdr.datatype), to_dimensions(hdr.dim), mmap)
     else
-        vol = read_volume(niopen(hdr_to_img(file), mode), to_eltype(hdr.datatype), to_dimensions(hdr.dim), mmap)
+        img = niopen(hdr_to_img(file), mode)
+        skip_bytes(img, hdr.vox_offset) # counted from the start of the .img file
+        vol = read_volume(img, to_eltype(hdr.datatype), to_dimensions(hdr.dim), mmap)
     end
 
     if swapped && sizeof(eltype(vol)) > 1
