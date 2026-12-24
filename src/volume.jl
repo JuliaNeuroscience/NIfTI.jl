@@ -51,7 +51,7 @@ function read_data(io::IO, hdr, ::Type{Array{T,N}}; swapped::Bool=false, mmap::B
     A = Array{T,N}(undef, dim)
     v = vec(A) # the code below is compiled once for all N
     # One call per datatype, so that each is compiled for a known type
-    dt == 1 ? copyto!(v, read_volume(io, Bool, size(v), false)) :
+    dt == 1 ? read_bits!(io, v) :
     dt == 2 ? read_as!(io, v, UInt8, swapped) :
     dt == 4 ? read_as!(io, v, Int16, swapped) :
     dt == 8 ? read_as!(io, v, Int32, swapped) :
@@ -74,6 +74,15 @@ function read_as!(io::IO, A::Vector{T}, ::Type{S}, swapped::Bool) where {T,S}
     buffer = S[]
     for block in Iterators.partition(eachindex(A), 2^16)
         copyto!(A, first(block), read_native!(io, resize!(buffer, length(block)), swapped))
+    end
+    return A
+end
+
+# Read DT_BINARY, one bit per voxel, lowest bit first. A BitArray would need a multiple of 8 bytes.
+function read_bits!(io::IO, A::Vector)
+    bytes = read!(io, Vector{UInt8}(undef, cld(length(A), 8)))
+    for i in eachindex(A)
+        A[i] = (bytes[(i-1)>>3+1] >> ((i - 1) & 7)) & 0x01
     end
     return A
 end
