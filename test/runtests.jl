@@ -285,8 +285,8 @@ end
 
 @testset "sum of a volume keeps the precision of Float32" begin
     raw = Int16.(mod.(reshape(1:200^3, 200, 200, 200), 2001))
-    @test sum(NIVolume(raw)) ≈ sum(Int, raw) rtol = 1e-6
-    @test sum(NIVolume(raw; scl_slope=0.5, scl_inter=3)) ≈ sum(Int, raw) / 2 + 3 * length(raw) rtol = 1e-6
+    @test sum(NIVolume(raw)) ≈ sum(Int64, raw) rtol = 1e-6
+    @test sum(NIVolume(raw; scl_slope=0.5, scl_inter=3)) ≈ sum(Int64, raw) / 2 + 3 * length(raw) rtol = 1e-6
     @test IndexStyle(NIVolume(raw)) == IndexLinear()
 
     # a raw array without linear indexing
