@@ -163,7 +163,7 @@ img = niread(joinpath(dirname(@__FILE__), "data/avg152T1_LR_nifti.nii.gz"))
         open(io -> write(io, bytes), GzipCompressorStream, file * ".gz", "w")
         for f in (file, file * ".gz")
             @test niread(f, NIVolume{Float32,3}).raw == raw
-            @test niread(f).raw == raw
+            @test niread(f).raw == BitArray(raw)
             @test niread(f).raw isa BitArray
         end
     end
