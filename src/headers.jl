@@ -195,21 +195,22 @@ sdims(x) = sdims(header(x))
 # 1 => NIfTI_UNITS_METER
 # 2 => NIfTI_UNITS_MM
 # 3 => NIfTI_UNITS_MICRON
+# Unknown units (0) are read as mm
 function to_spatial_multiplier(T::Type{<:AbstractFloat}, xyzt_units::Integer)
-    i = xyzt_units & 0x03
+    i = xyzt_units & 0x07
     if i == 1
         return T(1000)
-    elseif i == 2
-        return T(1)
-    else
+    elseif i == 3
         return T(0.001)
+    else
+        return T(1)
     end
 end
 
 """
     NIfTI.voxel_size(header::NIfTIHeader)
 
-Get the voxel size **in mm** from a `NIfTIHeader`.
+Get the voxel size **in mm** from a `NIfTIHeader`. Sizes without a unit are taken as mm.
 """
 function voxel_size(x::NIfTIHeader)
     sd = sdims(x)

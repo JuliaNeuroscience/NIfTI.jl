@@ -84,6 +84,14 @@ image_tests(GZIPPED_HDR, false)
     @test NIfTI.slice_duration(img) == 0
 end
 
+@testset "voxel_size converts to mm" begin
+    # spatial codes of xyzt_units: 0 unknown, 1 meter, 2 mm, 3 micron, 5 undefined; 16 is msec
+    for (code, mm) in (0 => 2, 1 => 2000, 2 => 2, 3 => 0.002, 5 => 2), nifti2 in (false, true)
+        vol = NIVolume(zeros(Float32, 2, 2, 2); voxel_size=(2, 2, 2), xyzt_units=code + 16, nifti2=nifti2)
+        @test all(voxel_size(vol.header) .≈ mm)
+    end
+end
+
 @test_throws ErrorException niread(GZIPPED_NII; mmap=true)
 @test_throws ErrorException niread(GZIPPED_HDR; mmap=true)
 
@@ -96,6 +104,20 @@ niread(TEMP_FILE)
 const TEMP_GZIPPED_FILE = joinpath(TEMP_DIR_NAME, "$(tempname()).nii.gz")
 niwrite(TEMP_GZIPPED_FILE, vol)
 niread(TEMP_GZIPPED_FILE)
+
+# Write a volume read from dual file storage to a single file
+for ext in (".nii", ".nii.gz")
+    path = joinpath(TEMP_DIR_NAME, tempname() * ext)
+    img = niread(HDR)
+    @test img.header.magic == NIfTI.NI1_MAGIC
+    niwrite(path, img)
+    @test niread(path).raw == img.raw
+end
+let vol = NIVolume(ones(Float32, 2, 2); nifti2=true), path = joinpath(TEMP_DIR_NAME, "$(tempname()).nii")
+    vol.header.magic = NIfTI.NI2_MAGIC
+    niwrite(path, vol)
+    @test niread(path).raw == ones(2, 2)
+end
 
 # Write and read DT_BINARY
 const BOOL_WRITE = joinpath(TEMP_DIR_NAME, "$(tempname()).nii")
@@ -460,6 +482,30 @@ end
     old.pixdim = (0.0f0, old.pixdim[2:end]...)
     @test NIfTI.get_qform(old) == NIfTI.get_qform(vol.header)
     @test NIVolume(zeros(Float32, 2, 2, 2)).header.pixdim[1] == 0
+end
+
+@testset "getaffine with a stated element type" begin
+    x = 0.1234567890123
+    for nifti2 in (false, true)
+        S = nifti2 ? Float64 : Float32
+        # rotation by 0.3 around z, voxel sizes 2, 3, 4
+        vol = NIVolume(zeros(Float32, 2, 2, 2); voxel_size=(2, 3, 4), quatern_d=sin(0.15), qoffset_x=x, nifti2=nifti2)
+        qform = [2cos(0.3) -3sin(0.3) 0 x; 2sin(0.3) 3cos(0.3) 0 0; 0 0 4 0; 0 0 0 1]
+        A = @inferred getaffine(Float64, vol)
+        @test A isa Matrix{Float64}
+        @test isapprox(A, qform; rtol=4eps(S))
+        @test getaffine(vol) isa Matrix{Float32} && getaffine(vol) ≈ qform
+
+        # without a qform the affine is the voxel sizes
+        vol.header.qform_code = 0
+        @test getaffine(Float64, vol) == [2 0 0 0; 0 3 0 0; 0 0 4 0; 0 0 0 1]
+        @test getaffine(vol) isa Matrix{Float32}
+
+        vol.header.sform_code = 1
+        vol.header.srow_x = (1, 0, 0, x)
+        @test getaffine(Float64, vol)[1, 4] === Float64(S(x))
+        @test getaffine(vol)[1, 4] === Float32(x)
+    end
 end
 
 @testset "polar decomposition of nearly singular matrices" begin
