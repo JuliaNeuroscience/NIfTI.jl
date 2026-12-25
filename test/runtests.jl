@@ -283,6 +283,18 @@ end
     @test NIVolume(Int16[1 2; 3 4]; scl_slope=0.5, scl_inter=1, nifti2=true)[2, 2] === 3.0f0
 end
 
+@testset "sum of a volume keeps the precision of Float32" begin
+    raw = Int16.(mod.(reshape(1:200^3, 200, 200, 200), 2001))
+    @test sum(NIVolume(raw)) ≈ sum(Int, raw) rtol = 1e-6
+    @test sum(NIVolume(raw; scl_slope=0.5, scl_inter=3)) ≈ sum(Int, raw) / 2 + 3 * length(raw) rtol = 1e-6
+    @test IndexStyle(NIVolume(raw)) == IndexLinear()
+
+    # a raw array without linear indexing
+    vol = NIVolume(view(raw, 1:2, 1:3, 1:4); scl_slope=2)
+    @test IndexStyle(vol) == IndexCartesian()
+    @test Array(vol) == 2 .* raw[1:2, 1:3, 1:4] && vol[end] == vol[2, 3, 4]
+end
+
 @testset "bitpix matches datatype on write" begin
     # bitpix is the number of bits per voxel as stored, so it has to agree with
     # datatype, for every type NIfTI.jl can write.
