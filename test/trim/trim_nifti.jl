@@ -1,6 +1,6 @@
 # Built with `juliac --trim=safe` in CI, which fails on dynamic dispatch in the paths this program
-# reaches: the NIVolume constructor, niwrite, reading the header and extensions, getaffine and
-# orientation.
+# reaches: the NIVolume constructor, niwrite, reading the header and extensions, the typed niread,
+# getaffine and orientation.
 using NIfTI
 
 const AFFINE = Float32[0 0 2 -2; -3 0 0 3; 0 -4 0 4]
@@ -19,6 +19,9 @@ function check(path::String, data::Array{T,3}, nifti2::Bool, quatern_d::Float32)
          hdr.qform_code == 1 && hdr.sform_code == 1 && length(exts) == 1 && exts[1].ecode == 6 &&
          getaffine(hdr)[1:3, :] == AFFINE && getaffine(vol)[1:3, :] == AFFINE &&
          NIfTI.orientation(hdr) == (:anterior, :superior, :left)
+    # the volume type is stated by the caller, with more dimensions than the file has
+    read = niread(path, NIVolume{ComplexF32,5})
+    ok &= size(read) == (size(data)..., 1, 1) && vec(read.raw) == vec(data) && read[2, 1, 1, 1, 1] == data[2]
     println(Core.stdout, path, ok ? ": OK" : ": FAIL")
     return ok
 end

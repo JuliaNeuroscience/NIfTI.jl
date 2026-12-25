@@ -229,6 +229,23 @@ function read_header(io::IO)
     error("This is not a NIfTI file")
 end
 
+# Open a NIfTI file and read all but the volume. The returned stream is at the start of the volume.
+function open_data(file::AbstractString, mode::AbstractString)
+    io = niopen(file, mode)
+    try
+        hdr, swapped = read_header(io)
+        ex = read_extensions(io, hdr.vox_offset - hdr.sizeof_hdr - 4)
+        if hdr.magic === NP1_MAGIC || hdr.magic === NP2_MAGIC
+            return io, hdr, swapped, ex
+        end
+        close(io)
+        return niopen(hdr_to_img(file), mode), hdr, swapped, ex
+    catch
+        close(io)
+        rethrow()
+    end
+end
+
 # Look for a gzip header in an IOStream
 function isgz(io::IO)
     try
@@ -249,20 +266,44 @@ end
 Read a NIfTI file to a NIVolume. Set `mmap=true` to memory map the volume.
 """
 function niread(file::AbstractString; mmap::Bool=false, mode::AbstractString="r")
-    io = niopen(file, mode)
-    hdr, swapped = read_header(io)
-    ex = read_extensions(io, hdr.vox_offset - hdr.sizeof_hdr - 4)
-
-    if hdr.magic === NP1_MAGIC || hdr.magic == NP2_MAGIC
-        vol = read_volume(io, to_eltype(hdr.datatype), to_dimensions(hdr.dim), mmap)
-    else
-        vol = read_volume(niopen(hdr_to_img(file), mode), to_eltype(hdr.datatype), to_dimensions(hdr.dim), mmap)
-    end
+    io, hdr, swapped, ex = open_data(file, mode)
+    vol = read_volume(io, to_eltype(hdr.datatype), to_dimensions(hdr.dim), mmap)
 
     if swapped && sizeof(eltype(vol)) > 1
         return NIVolume(hdr, ex, mappedarray(ntoh, hton, vol))
     else
         return NIVolume(hdr, ex, vol)
+    end
+end
+
+"""
+    niread(file, NIVolume{T,N}; mmap=false)
+
+Read a NIfTI file to a `NIVolume{T,N,Array{T,N}}`, whatever type the file stores. The return type
+does not depend on the file, so this method works in programs built with `juliac --trim`.
+
+`T` is the element type of the scaled data: `Float32`, `Float64`, `ComplexF32` or `ComplexF64`.
+The stored values are converted to `T` in `raw`, and indexing the volume applies `scl_slope` and
+`scl_inter`, as for `niread(file)`. Reading complex data to a real `T` is an error.
+
+A file with fewer than `N` dimensions gets trailing dimensions of size 1. A file with more
+dimensions is an error, unless the additional ones have size 1.
+
+`mmap=true` needs an uncompressed file in native byte order that stores the type `T`.
+
+```julia
+vol = niread("phase.nii.gz", NIVolume{Float32,3})
+```
+"""
+function niread(file::AbstractString, ::Type{NIVolume{T,N}}; mmap::Bool=false) where {T,N}
+    T === Float32 || T === Float64 || T === ComplexF32 || T === ComplexF64 ||
+        throw(ArgumentError("the element type has to be Float32, Float64, ComplexF32 or ComplexF64"))
+    io, hdr, swapped, ex = open_data(file, "r")
+    try
+        raw = read_data(io, hdr, Array{T,N}; swapped=swapped, mmap=mmap)
+        return niupdate(NIVolume(hdr, ex, raw))
+    finally
+        close(io)
     end
 end
 
