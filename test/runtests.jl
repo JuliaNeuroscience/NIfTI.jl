@@ -105,6 +105,20 @@ const TEMP_GZIPPED_FILE = joinpath(TEMP_DIR_NAME, "$(tempname()).nii.gz")
 niwrite(TEMP_GZIPPED_FILE, vol)
 niread(TEMP_GZIPPED_FILE)
 
+# Write a volume read from dual file storage to a single file
+for ext in (".nii", ".nii.gz")
+    path = joinpath(TEMP_DIR_NAME, tempname() * ext)
+    img = niread(HDR)
+    @test img.header.magic == NIfTI.NI1_MAGIC
+    niwrite(path, img)
+    @test niread(path).raw == img.raw
+end
+let vol = NIVolume(ones(Float32, 2, 2); nifti2=true), path = joinpath(TEMP_DIR_NAME, "$(tempname()).nii")
+    vol.header.magic = NIfTI.NI2_MAGIC
+    niwrite(path, vol)
+    @test niread(path).raw == ones(2, 2)
+end
+
 # Write and read DT_BINARY
 const BOOL_WRITE = joinpath(TEMP_DIR_NAME, "$(tempname()).nii")
 const BIT_WRITE = joinpath(TEMP_DIR_NAME, "$(tempname()).nii")

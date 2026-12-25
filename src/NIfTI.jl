@@ -184,7 +184,14 @@ write(io::Base64.Base64EncodePipe, vol::NIVolume{UInt8,1}) = invoke(write, (IO, 
 
 # Write a NIfTI file
 function write(io::IO, vol::NIVolume)
-    write(io, niupdate(vol).header)
+    hdr = niupdate(vol).header
+    # Header and volume go to one file, also if the volume was read from .hdr/.img
+    if hdr isa NIfTI1Header
+        hdr.magic = NP1_MAGIC
+    else
+        hdr.magic = NP2_MAGIC
+    end
+    write(io, hdr)
     write(io, vol.extensions)
     if eltype(vol.raw) == Bool
         write(io, BitArray(vol.raw))
