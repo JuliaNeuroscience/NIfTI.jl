@@ -345,6 +345,8 @@ size(f::NIVolume, d) = size(f.raw, d)
 ndims(f::NIVolume) = ndims(f.raw)
 length(f::NIVolume) = length(f.raw)
 lastindex(f::NIVolume) = lastindex(f.raw)
+# With linear indexing `sum` adds pairwise, which keeps the precision of Float32
+Base.IndexStyle(::Type{NIVolume{T,N,R}}) where {T,N,R<:AbstractArray} = IndexStyle(R)
 
 # Compile common calls when the package is installed, not on their first use
 precompile(niread, (String,))
