@@ -269,8 +269,8 @@ end
 # Allow file to be indexed like an array, but with indices yielding scaled data
 @inline getindex(f::NIVolume{T}, idx::Vararg{Int}) where {T} =
     f.header.scl_slope == zero(typeof(f.header.scl_slope)) ?
-    getindex(f.raw, idx...,) :
-    getindex(f.raw, idx...,) * f.header.scl_slope + f.header.scl_inter
+    convert(T, getindex(f.raw, idx...,)) :
+    convert(T, getindex(f.raw, idx...,) * f.header.scl_slope + f.header.scl_inter)
 
 # Indexing returns scaled data, so writing through it would need the inverse scaling
 Base.setindex!(::NIVolume, v, idx...) =
