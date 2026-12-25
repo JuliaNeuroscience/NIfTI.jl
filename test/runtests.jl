@@ -153,11 +153,20 @@ img = niread(joinpath(dirname(@__FILE__), "data/avg152T1_LR_nifti.nii.gz"))
         S <: Complex && @test_throws ArgumentError niread(file, NIVolume{Float32,3})
     end
 
-    # DT_BINARY without padding: 105 bits in 14 bytes
+    # DT_BINARY without padding: 105 bits in 14 bytes, also if the unused bits are set
     raw = rand(Bool, 3, 5, 7)
+    bytes = codeunits(sprint(write, NIVolume(raw)))[1:352+14]
     file = path()
-    write(file, codeunits(sprint(write, NIVolume(raw)))[1:352+14])
-    @test niread(file, NIVolume{Float32,3}).raw == raw
+    for last in (bytes[end], bytes[end] | 0xfe)
+        bytes[end] = last
+        write(file, bytes)
+        open(io -> write(io, bytes), GzipCompressorStream, file * ".gz", "w")
+        for f in (file, file * ".gz")
+            @test niread(f, NIVolume{Float32,3}).raw == raw
+            @test niread(f).raw == raw
+            @test niread(f).raw isa BitArray
+        end
+    end
 
     # reference files: dual storage and big endian
     for file in (NII, HDR, GZIPPED_HDR)

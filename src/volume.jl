@@ -15,7 +15,7 @@ function read_volume(
         close(io)
         error("cannot mmap a gzipped NIfTI file")
     else
-        return read!(io, A(undef, dim))
+        return T === Bool ? read_bits!(io, A(undef, dim)) : read!(io, A(undef, dim))
     end
 end
 
@@ -28,7 +28,7 @@ function read_volume(io, ::Type{T}, dim::Tuple{Vararg{Any,N}}, map::Bool) where 
     if map
         return Mmap.mmap(io, A, dim)
     else
-        return read!(io, A(undef, dim))
+        return T === Bool ? read_bits!(io, A(undef, dim)) : read!(io, A(undef, dim))
     end
 end
 
@@ -78,8 +78,8 @@ function read_as!(io::IO, A::Vector{T}, ::Type{S}, swapped::Bool) where {T,S}
     return A
 end
 
-# Read DT_BINARY, one bit per voxel, lowest bit first. A BitArray would need a multiple of 8 bytes.
-function read_bits!(io::IO, A::Vector)
+# Read DT_BINARY, one bit per voxel, lowest bit first. `read!` of a BitArray needs a multiple of 8 bytes.
+function read_bits!(io::IO, A::AbstractArray)
     bytes = read!(io, Vector{UInt8}(undef, cld(length(A), 8)))
     for i in eachindex(A)
         A[i] = (bytes[(i-1)>>3+1] >> ((i - 1) & 7)) & 0x01
