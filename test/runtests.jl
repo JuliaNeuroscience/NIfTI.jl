@@ -461,6 +461,30 @@ end
     @test NIVolume(zeros(Float32, 2, 2, 2)).header.pixdim[1] == 0
 end
 
+@testset "getaffine with a stated element type" begin
+    x = 0.1234567890123
+    for nifti2 in (false, true)
+        S = nifti2 ? Float64 : Float32
+        # rotation by 0.3 around z, voxel sizes 2, 3, 4
+        vol = NIVolume(zeros(Float32, 2, 2, 2); voxel_size=(2, 3, 4), quatern_d=sin(0.15), qoffset_x=x, nifti2=nifti2)
+        qform = [2cos(0.3) -3sin(0.3) 0 x; 2sin(0.3) 3cos(0.3) 0 0; 0 0 4 0; 0 0 0 1]
+        A = @inferred getaffine(Float64, vol)
+        @test A isa Matrix{Float64}
+        @test isapprox(A, qform; rtol=4eps(S))
+        @test getaffine(vol) isa Matrix{Float32} && getaffine(vol) ≈ qform
+
+        # without a qform the affine is the voxel sizes
+        vol.header.qform_code = 0
+        @test getaffine(Float64, vol) == [2 0 0 0; 0 3 0 0; 0 0 4 0; 0 0 0 1]
+        @test getaffine(vol) isa Matrix{Float32}
+
+        vol.header.sform_code = 1
+        vol.header.srow_x = (1, 0, 0, x)
+        @test getaffine(Float64, vol)[1, 4] === Float64(S(x))
+        @test getaffine(vol)[1, 4] === Float32(x)
+    end
+end
+
 @testset "polar decomposition of nearly singular matrices" begin
     # the second column is almost parallel to the first; the nearest rotation is
     # a quarter turn about z in the plane of the two columns

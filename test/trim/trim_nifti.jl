@@ -18,6 +18,7 @@ function check(path::String, data::Array{T,3}, nifti2::Bool, quatern_d::Float32)
     ok = hdr.sizeof_hdr == (nifti2 ? 540 : 348) && hdr.dim[2:4] == size(data) &&
          hdr.qform_code == 1 && hdr.sform_code == 1 && length(exts) == 1 && exts[1].ecode == 6 &&
          getaffine(hdr)[1:3, :] == AFFINE && getaffine(vol)[1:3, :] == AFFINE &&
+         getaffine(Float64, vol)[1:3, :] == AFFINE &&
          NIfTI.orientation(hdr) == (:anterior, :superior, :left)
     # the volume type is stated by the caller, with more dimensions than the file has
     read = niread(path, NIVolume{ComplexF32,5})
