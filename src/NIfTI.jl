@@ -274,12 +274,15 @@ Read a NIfTI file to a NIVolume. Set `mmap=true` to memory map the volume.
 """
 function niread(file::AbstractString; mmap::Bool=false, mode::AbstractString="r")
     io, hdr, swapped, ex = open_data(file, mode)
-    vol = read_volume(io, to_eltype(hdr.datatype), to_dimensions(hdr.dim), mmap)
-
-    if swapped && sizeof(eltype(vol)) > 1
-        return NIVolume(hdr, ex, mappedarray(ntoh, hton, vol))
-    else
-        return NIVolume(hdr, ex, vol)
+    try
+        vol = read_volume(io, to_eltype(hdr.datatype), to_dimensions(hdr.dim), mmap)
+        if swapped && sizeof(eltype(vol)) > 1
+            return NIVolume(hdr, ex, mappedarray(ntoh, hton, vol))
+        else
+            return NIVolume(hdr, ex, vol)
+        end
+    finally
+        close(io)
     end
 end
 

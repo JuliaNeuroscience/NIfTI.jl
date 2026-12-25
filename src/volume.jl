@@ -1,35 +1,11 @@
 
-function read_volume(
-    io::TranscodingStream{GzipDecompressor},
-    ::Type{T},
-    dim::Tuple{Vararg{Any,N}},
-    map::Bool,
-) where {T,N}
-
-    if T === Bool
-        A = BitArray{N}
-    else
-        A = Array{T,N}
-    end
-    if map
-        close(io)
-        error("cannot mmap a gzipped NIfTI file")
-    else
-        return T === Bool ? read_bits!(io, A(undef, dim)) : read!(io, A(undef, dim))
-    end
-end
-
 function read_volume(io, ::Type{T}, dim::Tuple{Vararg{Any,N}}, map::Bool) where {T,N}
-    if T === Bool
-        A = BitArray{N}
-    else
-        A = Array{T,N}
-    end
+    A = T === Bool ? BitArray{N} : Array{T,N}
     if map
+        io isa TranscodingStream && error("cannot mmap a gzipped NIfTI file")
         return Mmap.mmap(io, A, dim)
-    else
-        return T === Bool ? read_bits!(io, A(undef, dim)) : read!(io, A(undef, dim))
     end
+    return T === Bool ? read_bits!(io, A(undef, dim)) : read!(io, A(undef, dim))
 end
 
 """
