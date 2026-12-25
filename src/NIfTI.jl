@@ -246,7 +246,10 @@ function open_data(file::AbstractString, mode::AbstractString)
             return io, hdr, swapped, ex
         end
         close(io)
-        return niopen(hdr_to_img(file), mode), hdr, swapped, ex
+        io = niopen(hdr_to_img(file), mode)
+        # counted from the start of the .img file
+        hdr.vox_offset > 0 && skip(io, trunc(Int, hdr.vox_offset))
+        return io, hdr, swapped, ex
     catch
         close(io)
         rethrow()

@@ -389,6 +389,47 @@ end
     @test write(IOBuffer(), NIfTI.NIfTIExtension[]) == 4
 end
 
+@testset "the volume starts at vox_offset" begin
+    data = rand(Float32, 2, 3, 4)
+    for nifti2 in (false, true)
+        stem = tempname()
+        hdr = NIfTI.niupdate(NIVolume(data; nifti2=nifti2)).header
+        hdr.vox_offset += 48
+        # nonzero bytes between the extender and the volume
+        bytes = sprint() do io
+            write(io, hdr, zeros(UInt8, 4), fill(0x01, 48), data)
+        end
+        write(stem * ".nii", bytes)
+        open(io -> write(io, bytes), GzipCompressorStream, stem * ".nii.gz", "w")
+
+        # dual file storage: vox_offset counts from the start of the .img file
+        hdr.magic = nifti2 ? NIfTI.NI2_MAGIC : NIfTI.NI1_MAGIC
+        hdr.vox_offset = 32
+        write(stem * ".hdr", sprint(write, hdr), zeros(UInt8, 4))
+        write(stem * ".img", fill(0x01, 32), data)
+
+        for ext in (".nii", ".nii.gz", ".hdr")
+            @test niread(stem * ext).raw == data
+            @test niread(stem * ext, NIVolume{Float32,3}).raw == data
+        end
+        @test niread(stem * ".nii"; mmap=true).raw == data
+        @test niread(stem * ".hdr"; mmap=true).raw == data
+
+        # a vox_offset below the minimum counts as the minimum
+        for vox_offset in (nifti2 ? (0, -16) : (0, -16, NaN))
+            hdr.vox_offset = vox_offset
+            hdr.magic = nifti2 ? NIfTI.NI2_MAGIC : NIfTI.NI1_MAGIC
+            low = tempname()
+            write(low * ".hdr", sprint(write, hdr))
+            write(low * ".img", data)
+            @test niread(low * ".hdr").raw == data
+            hdr.magic = nifti2 ? NIfTI.NP2_MAGIC : NIfTI.NP1_MAGIC
+            write(low * ".nii", sprint(write, hdr), zeros(UInt8, 4), data)
+            @test niread(low * ".nii").raw == data
+        end
+    end
+end
+
 @testset "NIfTI-2 output" begin
     @test voxel_size(niread(joinpath(dirname(@__FILE__), "data/example_nifti2.nii.gz")).header)[1:2] == (2, 2)
     raw = reshape(Float32.(1:24), 2, 3, 4)

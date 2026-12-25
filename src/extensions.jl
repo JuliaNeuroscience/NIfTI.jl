@@ -99,6 +99,7 @@ function read_extensions(io, n)
         read(io, UInt8)
         read(io, UInt8)
         if b1 === zero(UInt8)
+            n > 0 && skip(io, trunc(Int, n)) # the volume starts at vox_offset
             return ret
         else
             counter = 0
