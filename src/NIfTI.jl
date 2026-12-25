@@ -336,4 +336,12 @@ ndims(f::NIVolume) = ndims(f.raw)
 length(f::NIVolume) = length(f.raw)
 lastindex(f::NIVolume) = lastindex(f.raw)
 
+# Compile common calls when the package is installed, not on their first use
+precompile(niread, (String,))
+for N in (3, 4)
+    precompile(niread, (String, Type{NIVolume{Float32,N}}))
+    precompile(NIVolume, (Array{Float32,N},))
+    precompile(niwrite, (String, NIVolume{Float32,N,Array{Float32,N}}))
+end
+
 end
