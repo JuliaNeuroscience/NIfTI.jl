@@ -234,12 +234,28 @@ img = niread(joinpath(dirname(@__FILE__), "data/avg152T1_LR_nifti.nii.gz"))
         @test_throws ArgumentError niread(file, V)
     end
 
+    # the file is closed after reading, and a mapped volume stays valid
+    for ext in (".nii", ".nii.gz")
+        file = path(ext)
+        niwrite(file, NIVolume(ones(Float32, 2, 2)))
+        @test niread(file).raw == niread(file, NIVolume{Float32,2}).raw == ones(2, 2)
+        rm(file)
+        @test !isfile(file)
+    end
+    file = path()
+    niwrite(file, NIVolume(ones(Float32, 2, 2)))
+    vol = niread(file; mmap=true, mode="r+")
+    vol.raw[2, 1] = 5
+    NIfTI.Mmap.sync!(vol.raw)
+    @test niread(file).raw == Float32[1 1; 5 1]
+
     # the file is closed after an error: empty, no NIfTI file, no data, no .img file
     no_data = codeunits(sprint(write, NIVolume(ones(Float32, 2, 2))))[1:end-1]
     for (content, ext) in (UInt8[] => ".nii", zeros(UInt8, 400) => ".nii", no_data => ".nii", read(HDR) => ".hdr")
         file = path(ext)
         write(file, content)
         @test_throws Exception niread(file, NIVolume{Float32,4})
+        @test_throws Exception niread(file)
         rm(file)
         @test !isfile(file)
     end
