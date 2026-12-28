@@ -445,6 +445,57 @@ end
     @test write(IOBuffer(), NIfTI.NIfTIExtension[]) == 4
 end
 
+@testset "extensions in both byte orders, with padding" begin
+    data = rand(Int16, 2, 3, 4)
+    exts = [NIfTI.NIfTIExtension(Int32(44), rand(UInt8, 24)), NIfTI.NIfTIExtension(Int32(6), rand(UInt8, 8))]
+    for nifti2 in (false, true), swapped in (false, true), padding in (0, 8, 16)
+        order = swapped ? bswap : identity
+        hdr = NIfTI.niupdate(NIVolume(data, exts; nifti2=nifti2)).header
+        hdr.vox_offset += padding
+        bytes = sprint() do io
+            write(io, swapped ? NIfTI.byteswap(hdr) : hdr, UInt8[1, 0, 0, 0])
+            for ex in exts
+                write(io, order(Int32(NIfTI.esize(ex))), order(ex.ecode), ex.edata)
+            end
+            write(io, zeros(UInt8, padding), order.(data))
+        end
+        path = tempname() * ".nii"
+        write(path, bytes)
+        open(io -> write(io, bytes), GzipCompressorStream, path * ".gz", "w")
+        for vol in (niread(path), niread(path * ".gz"))
+            @test vol.raw == data
+            @test [ex.ecode for ex in vol.extensions] == [44, 6]
+            @test [ex.edata for ex in vol.extensions] == [ex.edata for ex in exts]
+        end
+    end
+
+    # sizes in the second of two extensions with 32 and 16 bytes, starting at byte 352
+    vol = NIVolume(data, exts)
+    bytes = Vector{UInt8}(codeunits(sprint(write, vol)))
+    path = tempname() * ".nii"
+    for esize in Int32[12, 8] # not a multiple of 16
+        bytes[385:388] = reinterpret(UInt8, [esize])
+        bytes[385+esize:400] .= 0
+        write(path, bytes)
+        @test niread(path).raw == data
+        @test [length(ex.edata) for ex in niread(path).extensions] == [24, esize - 8]
+    end
+    for esize in Int32[-16, 4, 32] # impossible
+        bytes[385:388] = reinterpret(UInt8, [esize])
+        write(path, bytes)
+        @test_throws ErrorException niread(path)
+    end
+
+    # NIfTI.jl 0.6.3 and older: no extender, and vox_offset is too small
+    hdr = NIfTI.niupdate(vol).header
+    for (esize, ecode) in ((32, 6), (32, 18), (40, 0), (256, 6))
+        hdr.vox_offset = 348 + esize
+        edata = [ones(UInt8, 10); zeros(UInt8, esize - 18)]
+        write(path, sprint(write, hdr), Int32[esize, ecode], edata, zeros(UInt8, 8), data)
+        @test_throws ErrorException niread(path)
+    end
+end
+
 @testset "the volume starts at vox_offset" begin
     data = rand(Float32, 2, 3, 4)
     for nifti2 in (false, true)

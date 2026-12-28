@@ -88,30 +88,30 @@ On-disk size of an extension in bytes: the 8 bytes of `esize` and `ecode` plus
 """
 esize(ex::NIfTIExtension) = (8 + length(ex.edata) + 15) & ~15
 
-function read_extensions(io, n)
+# Reads the extender and the extensions in the `n` bytes between it and the volume. `swapped` states
+# that the byte order of the file is not the native one; it does not apply to `edata`.
+function read_extensions(io, n, swapped::Bool=false)
     ret = NIfTIExtension[]
-    if eof(io)
-        return ret
-    else
-        b1 = read(io, UInt8)
-        # GZIP doesn't skip so we read and throw away
-        read(io, UInt8)
-        read(io, UInt8)
-        read(io, UInt8)
-        if b1 === zero(UInt8)
-            n > 0 && skip(io, trunc(Int, n)) # the volume starts at vox_offset
-            return ret
-        else
-            counter = 0
-            while counter < (n - 1)
-                esize = read(io, Int32)
-                ec = read(io, Int32)
-                push!(ret, NIfTIExtension(ec, read!(io, Array{UInt8}(undef, esize - 8))))
-                counter += esize
-            end
-            return ret
+    eof(io) && return ret
+    extender = ltoh(read(io, Int32)) # nonzero lowest byte: extensions follow
+    left = n > 0 ? trunc(Int, n) : 0
+    # NIfTI.jl 0.6.3 and older wrote the size of the first extension here, and a wrong vox_offset
+    extender & 0xff != 1 && 8 <= extender <= left + 4 &&
+        error("no valid header extender, the file may come from NIfTI.jl 0.6.3 or older")
+    while extender & 0xff != 0 && left >= 8
+        esize = read(io, Int32)
+        ecode = read(io, Int32)
+        if swapped
+            esize, ecode = bswap(esize), bswap(ecode)
         end
+        left -= 8
+        esize == 0 && break # zero padding
+        0 <= esize - 8 <= left || error("invalid header extension with a size of $esize bytes")
+        push!(ret, NIfTIExtension(ecode, read!(io, Array{UInt8}(undef, esize - 8))))
+        left -= esize - 8
     end
+    left > 0 && skip(io, left) # the volume starts at vox_offset
+    return ret
 end
 
 # The extender (1,0,0,0 if extensions follow, else 0,0,0,0) and the extensions;
