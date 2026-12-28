@@ -385,6 +385,25 @@ end
     @test NIVolume(zeros(2, 2); orientation=Float32[1 0 0 0; 0 1 0 0; 0 0 1 0]).header.srow_x == (1, 0, 0, 0)
 end
 
+@testset "niwrite after an error" begin
+    for ext in (".nii", ".nii.gz")
+        path = tempname() * ext
+        good = NIVolume(rand(Float32, 2, 3, 4))
+        niwrite(path, good)
+        bytes = read(path)
+        # an element type, a size and a number of dimensions that the header cannot store
+        for raw in (zeros(Float16, 2, 2), zeros(UInt8, 40_000), zeros(Float32, ntuple(_ -> 1, 8)))
+            @test_throws Exception niwrite(path, NIVolume(deepcopy(good.header), raw))
+            @test read(path) == bytes
+        end
+
+        # the file is closed when writing the volume fails; Windows cannot delete an open file
+        failing = NIfTI.mappedarray(x -> x < 5 ? x : error("no data"), Float32.(1:10))
+        @test_throws ErrorException niwrite(path, NIVolume(failing))
+        rm(path)
+    end
+end
+
 @testset "extension codes" begin
     codes = Int32[2:2:34; 38:2:44]
     @test all(NIfTI.ecode_to_int(NIfTI.to_ecode(c)) === c for c in codes)

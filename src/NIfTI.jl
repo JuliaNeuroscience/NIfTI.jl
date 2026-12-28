@@ -210,19 +210,18 @@ Write a NIVolume to a file specified by `path`.
 A `Bool` volume is written as `UInt8`, which other programs can read, and is read back as `UInt8`.
 For one bit per voxel (`DT_BINARY`), which few programs support, set `vol.header.datatype = 1`
 before writing. A volume read from such a file has it set and is written the same way.
+
+A volume that the header cannot describe, for example with an unsupported element type or more than
+7 dimensions, is an error and leaves an existing file at `path` unchanged.
 """
 function niwrite(path::AbstractString, vol::NIVolume)
+    niupdate(vol) # throws before `open` empties the file
     if split(path, ".")[end] == "gz"
-        io = open(path, "w")
-        stream = GzipCompressorStream(io)
-        write(stream, vol)
-        close(stream)
-        close(io)
+        open(io -> write(io, vol), GzipCompressorStream, path, "w")
     else
-        io = open(path, "w")
-        write(io, vol)
-        close(io)
+        open(io -> write(io, vol), path, "w")
     end
+    return nothing
 end
 
 # Read header from a NIfTI file

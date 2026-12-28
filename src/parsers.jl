@@ -214,6 +214,7 @@ const TIME_UNIT_MULTIPLIERS = [
 
 # Gets dim to be used in header
 function to_dim_i16(x::NTuple{N}) where {N}
+    N <= 7 || throw(ArgumentError("a NIfTI file has at most 7 dimensions"))
     return ntuple(Val(8)) do i
         if i === 1
             Int16(N)
