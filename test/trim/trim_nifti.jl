@@ -32,6 +32,7 @@ function (@main)(ARGS)
     # a qform parameter known only at run time, so the method 2 path of NIVolume is compiled too
     qd = Float32(length(ARGS))
     ok = check(joinpath(dir, "trim.nii"), reshape(ComplexF32.(1:24), 2, 3, 4), true, qd) &
-         check(joinpath(dir, "trim.nii.gz"), reshape(Int16.(1:24), 2, 3, 4), false, 0.0f0)
+         check(joinpath(dir, "trim.nii.gz"), reshape(Int16.(1:24), 2, 3, 4), false, 0.0f0) &
+         check(joinpath(dir, "mask.nii"), reshape(Bool[isodd(i) for i in 1:24], 2, 3, 4), false, 0.0f0)
     return ok ? 0 : 1
 end
