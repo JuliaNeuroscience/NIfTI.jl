@@ -48,10 +48,10 @@ include("coordinates.jl")
 """
     time_step(header::NIfTIHeader)
 
-Get the TR **in ms** from a `NIfTIHeader`.
+Get the TR **in ms** from a `NIfTIHeader`. A value without a time unit is returned as stored.
 """
 time_step(header::NIfTIHeader) =
-    header.pixdim[5] * TIME_UNIT_MULTIPLIERS[header.xyzt_units>>3]
+    header.pixdim[5] * get(TIME_UNIT_MULTIPLIERS, (header.xyzt_units >> 3) & 0x07, 1.0)
 
 # Gets the size of a type in bits
 nibitpix(t::Type) = Int16(sizeof(t) * 8)
