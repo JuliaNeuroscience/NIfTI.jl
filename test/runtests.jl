@@ -537,6 +537,8 @@ end
     end
 end
 
+@test VERSION < v"1.11" || Base.ispublic(NIfTI, :NIfTIHeader)
+
 @testset "NIfTI-2 output" begin
     @test voxel_size(niread(joinpath(dirname(@__FILE__), "data/example_nifti2.nii.gz")).header)[1:2] == (2, 2)
     raw = reshape(Float32.(1:24), 2, 3, 4)
