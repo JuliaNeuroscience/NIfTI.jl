@@ -326,6 +326,21 @@ function niread(file::AbstractString, ::Type{NIVolume{T,N}}; mmap::Bool=false) w
     end
 end
 
+"""
+    niread(file, NIfTI.NIfTIHeader)
+
+Read only the header of a NIfTI file, without its volume and extensions. The result is a
+`NIfTI1Header` or a `NIfTI2Header`, whichever the file has.
+"""
+function niread(file::AbstractString, ::Type{NIfTIHeader})
+    io = niopen(file, "r")
+    try
+        return first(read_header(io))
+    finally
+        close(io)
+    end
+end
+
 # Allow file to be indexed like an array, but with indices yielding scaled data
 @inline getindex(f::NIVolume{T}, idx::Vararg{Int}) where {T} =
     f.header.scl_slope == zero(typeof(f.header.scl_slope)) ?
