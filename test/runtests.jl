@@ -445,6 +445,17 @@ end
     @test write(IOBuffer(), NIfTI.NIfTIExtension[]) == 4
 end
 
+@testset "a NIVolume as raw data" begin
+    inner = NIVolume(reshape(Int16.(1:24), 2, 3, 4); scl_slope=2, scl_inter=1)
+    path = tempname() * ".nii"
+    for vol in (NIVolume(inner; scl_slope=3), NIVolume(deepcopy(inner.header), inner))
+        niwrite(path, vol)
+        @test filesize(path) == 352 + 24 * sizeof(Float32)
+        @test niread(path).raw == inner
+        @test niread(path) == vol
+    end
+end
+
 @testset "extensions in both byte orders, with padding" begin
     data = rand(Int16, 2, 3, 4)
     exts = [NIfTI.NIfTIExtension(Int32(44), rand(UInt8, 24)), NIfTI.NIfTIExtension(Int32(6), rand(UInt8, 8))]
