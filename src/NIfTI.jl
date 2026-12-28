@@ -247,7 +247,8 @@ function open_data(file::AbstractString, mode::AbstractString)
     io = niopen(file, mode)
     try
         hdr, swapped = read_header(io)
-        ex = read_extensions(io, hdr.vox_offset - hdr.sizeof_hdr - 4)
+        # in Float64, because the difference is not always exact in Float32
+        ex = read_extensions(io, Float64(hdr.vox_offset) - hdr.sizeof_hdr - 4, swapped)
         if hdr.magic === NP1_MAGIC || hdr.magic === NP2_MAGIC
             return io, hdr, swapped, ex
         end
