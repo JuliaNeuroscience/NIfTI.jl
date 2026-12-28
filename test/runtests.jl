@@ -92,6 +92,14 @@ end
     end
 end
 
+@testset "time_step converts to ms" begin
+    # temporal codes of xyzt_units: 0 unknown, 8 sec, 16 msec, 24 usec, 32 Hz, 56 undefined; 2 is mm
+    for (code, ms) in (0 => 3, 8 => 3000, 16 => 3, 24 => 0.003, 32 => 3, 56 => 3), nifti2 in (false, true)
+        vol = NIVolume(zeros(Float32, 2, 2, 2, 2); time_step=3, xyzt_units=code + 2, nifti2=nifti2)
+        @test time_step(vol.header) ≈ ms
+    end
+end
+
 @test_throws ErrorException niread(GZIPPED_NII; mmap=true)
 @test_throws ErrorException niread(GZIPPED_HDR; mmap=true)
 
@@ -550,6 +558,11 @@ end
     old = deepcopy(vol.header)
     old.pixdim = (0.0f0, old.pixdim[2:end]...)
     @test NIfTI.get_qform(old) == NIfTI.get_qform(vol.header)
+
+    # Method 1: without a qform the matrix only has the voxel sizes
+    vol = NIVolume(zeros(Float32, 2, 2, 2); voxel_size=(2, 3, 4))
+    @test vol.header.qform_code == 0
+    @test NIfTI.get_qform(vol) == [2 0 0 0; 0 3 0 0; 0 0 4 0; 0 0 0 1]
     @test NIVolume(zeros(Float32, 2, 2, 2)).header.pixdim[1] == 0
 end
 
