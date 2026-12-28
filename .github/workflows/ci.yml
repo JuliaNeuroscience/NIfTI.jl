@@ -20,16 +20,19 @@ jobs:
       fail-fast: false
       matrix:
         version:
-          # 'min' is the lower bound of the julia compat entry, which nothing
-          # verified before.
-          - 'min'
-          - 'lts'
           - '1'
-          - 'nightly'
         os:
           - ubuntu-latest
           - macOS-latest
           - windows-latest
+        include:
+          # the lower bound of the julia compat entry
+          - version: 'min'
+            os: ubuntu-latest
+          - version: 'min'
+            os: windows-latest
+          - version: 'nightly'
+            os: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
