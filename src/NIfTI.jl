@@ -200,7 +200,8 @@ function write(io::IO, vol::NIVolume)
     if eltype(vol.raw) == Bool
         hdr.datatype == 1 ? write(io, BitArray(vol.raw)) : write(io, Array{UInt8}(vol.raw))
     else
-        write(io, vol.raw)
+        # `write` of a NIVolume would add its header
+        write(io, vol.raw isa NIVolume ? collect(vol.raw) : vol.raw)
     end
 end
 
@@ -323,6 +324,21 @@ function niread(file::AbstractString, ::Type{NIVolume{T,N}}; mmap::Bool=false) w
     try
         raw = read_data(io, hdr, Array{T,N}; swapped=swapped, mmap=mmap)
         return niupdate(NIVolume(hdr, ex, raw))
+    finally
+        close(io)
+    end
+end
+
+"""
+    niread(file, NIfTI.NIfTIHeader)
+
+Read only the header of a NIfTI file, without its volume and extensions. The result is a
+`NIfTI1Header` or a `NIfTI2Header`, whichever the file has.
+"""
+function niread(file::AbstractString, ::Type{NIfTIHeader})
+    io = niopen(file, "r")
+    try
+        return first(read_header(io))
     finally
         close(io)
     end

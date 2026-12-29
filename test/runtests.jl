@@ -385,6 +385,25 @@ end
     @test NIVolume(zeros(2, 2); orientation=Float32[1 0 0 0; 0 1 0 0; 0 0 1 0]).header.srow_x == (1, 0, 0, 0)
 end
 
+@testset "read only the header" begin
+    fields(h) = [getfield(h, i) for i in 1:nfields(h)]
+    big_endian = joinpath(dirname(@__FILE__), "data/avg152T1_LR_nifti.nii.gz")
+    nifti2 = joinpath(dirname(@__FILE__), "data/example_nifti2.nii.gz")
+    for file in (NII, GZIPPED_NII, HDR, GZIPPED_HDR, big_endian, nifti2)
+        header = niread(file, NIfTI.NIfTIHeader)
+        @test typeof(header) == typeof(niread(file).header)
+        @test fields(header) == fields(niread(file).header)
+    end
+
+    # the volume is not read, and the file is closed
+    file = tempname() * ".nii"
+    write(file, read(NII)[1:348])
+    @test niread(file, NIfTI.NIfTIHeader).dim == niread(NII).header.dim
+    write(file, zeros(UInt8, 400))
+    @test_throws ErrorException niread(file, NIfTI.NIfTIHeader)
+    rm(file)
+end
+
 @testset "niwrite after an error" begin
     for ext in (".nii", ".nii.gz")
         path = tempname() * ext
@@ -443,6 +462,17 @@ end
     @test write(io, [NIfTI.NIfTIExtension(Int32(6), collect(UInt8, 1:8))]) == 20
     @test take!(io) == UInt8[1, 0, 0, 0, 16, 0, 0, 0, 6, 0, 0, 0, 1:8...]
     @test write(IOBuffer(), NIfTI.NIfTIExtension[]) == 4
+end
+
+@testset "a NIVolume as raw data" begin
+    inner = NIVolume(reshape(Int16.(1:24), 2, 3, 4); scl_slope=2, scl_inter=1)
+    path = tempname() * ".nii"
+    for vol in (NIVolume(inner; scl_slope=3), NIVolume(deepcopy(inner.header), inner))
+        niwrite(path, vol)
+        @test filesize(path) == 352 + 24 * sizeof(Float32)
+        @test niread(path).raw == inner
+        @test niread(path) == vol
+    end
 end
 
 @testset "extensions in both byte orders, with padding" begin

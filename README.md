@@ -22,6 +22,12 @@ To mmap the NIfTI file:
 ni = niread("my.nii", mmap=true)
 ```
 
+To read only the header, also of a gzipped file:
+
+```julia
+header = niread("my.nii.gz", NIfTI.NIfTIHeader)
+```
+
 To get the TR and voxel size:
 ```julia
 vsize = voxel_size(ni.header)    # In mm
