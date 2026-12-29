@@ -32,6 +32,7 @@ function define_packed(ty::DataType)
             $([:(setfield!(hdr, $i, $swap)) for (i, swap) in enumerate(swaps) if swap !== nothing]...)
             hdr
         end
+        $(nameof(ty))(hdr::$ty) = $(Expr(:new, ty, [:(getfield(hdr, $i)) for i in fields]...))
     end
     nothing
 end
@@ -40,6 +41,15 @@ end
     NIfTI1Header
 
 NIfTI header for the version 1 specification.
+
+    NIfTI1Header(header::NIfTIHeader)
+
+A new NIfTI-1 header with the values of `header`, which is not changed. For a `NIfTI1Header` this
+is a copy.
+
+A `NIfTI2Header` is converted: `Float64` fields are rounded to `Float32`, and a value that NIfTI-1
+cannot store, for example a dimension above 32767, is an `ArgumentError`. The result describes a
+single file without extensions; `niwrite` sets the offset of the volume.
 """
 mutable struct NIfTI1Header
     sizeof_hdr::Int32
@@ -146,6 +156,32 @@ mutable struct NIfTI2Header
 end
 define_packed(NIfTI2Header)
 
+# `x` as the type of the NIfTI-1 field `name`
+function to_nifti1_field(::Type{T}, x::Integer, name::Symbol) where {T<:Integer}
+    typemin(T) <= x <= typemax(T) || throw(ArgumentError("a NIfTI-1 header cannot store $name = $x"))
+    return x % T
+end
+function to_nifti1_field(::Type{Float32}, x::Float64, name::Symbol)
+    y = Float32(x)
+    # a slope that becomes 0 would turn the scaling off, a subnormal one would lose digits
+    if isfinite(x) && (!isfinite(y) || (name === :scl_slope && x != 0 && abs(y) < floatmin(y)))
+        throw(ArgumentError("a NIfTI-1 header cannot store $name = $x"))
+    end
+    return y
+end
+to_nifti1_field(::Type{NTuple{N,T}}, x::NTuple{N}, name::Symbol) where {N,T} =
+    map(v -> to_nifti1_field(T, v, name), x)
+
+# The fields that only NIfTI-1 has are unused and set to 0
+@eval NIfTI1Header(hdr::NIfTI2Header) = NIfTI1Header($(map(fieldnames(NIfTI1Header), fieldtypes(NIfTI1Header)) do name, T
+    name === :sizeof_hdr ? SIZEOF_HDR1 :
+    name === :vox_offset ? SIZEOF_HDR1 + 4 :
+    name === :magic ? NP1_MAGIC :
+    !hasfield(NIfTI2Header, name) ? (T <: Tuple ? ntuple(_ -> 0x00, fieldcount(T)) : 0) :
+    fieldtype(NIfTI2Header, name) === T ? :(hdr.$name) :
+    :(to_nifti1_field($T, hdr.$name, $(QuoteNode(name))))
+end...))
+
 """
     NIfTIHeader = Union{NIfTI1Header, NIfTI2Header}
 
@@ -157,6 +193,9 @@ functions work generically across versions (e.g., `foo(::NIfTIHeader)`).
 See also: [`NIfTI1Header`](@ref), [`NIfTI2Header`](@ref)
 """
 const NIfTIHeader = Union{NIfTI1Header, NIfTI2Header}
+
+# One method for both types, as other packages define `copy(::NIfTI1Header)` themselves
+Base.copy(hdr::H) where {H<:NIfTIHeader} = H(hdr)
 
 """
     NIfTI.slice_start(x)::Int
