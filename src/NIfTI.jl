@@ -198,7 +198,8 @@ function write(io::IO, vol::NIVolume)
     if eltype(vol.raw) == Bool
         hdr.datatype == 1 ? write(io, BitArray(vol.raw)) : write(io, Array{UInt8}(vol.raw))
     else
-        write(io, vol.raw)
+        # `write` of a NIVolume would add its header
+        write(io, vol.raw isa NIVolume ? collect(vol.raw) : vol.raw)
     end
 end
 
