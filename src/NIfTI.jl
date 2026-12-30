@@ -177,13 +177,15 @@ A new volume with `data` on the grid of `vol`, for example a result computed fro
 
 The position, voxel sizes and other header fields and the extensions are copied from `vol`; the
 first three dimensions of `data` should be those of `vol`. The scaling and the display range
-(`cal_min`, `cal_max`) are reset, because they describe the values of `vol`.
+(`cal_min`, `cal_max`) are reset, because they describe the values of `vol`. The intent is kept; set
+`header.intent_code` if `data` has another meaning.
 """
 function NIVolume(data::AbstractArray{<:Number}, vol::NIVolume)
     hdr = copy(vol.header)
     hdr.scl_slope = 1
     hdr.scl_inter = hdr.cal_min = hdr.cal_max = 0
-    return niupdate(NIVolume(hdr, copy(vol.extensions), data))
+    extensions = [NIfTIExtension(ex.ecode, copy(ex.edata)) for ex in vol.extensions]
+    return niupdate(NIVolume(hdr, extensions, data))
 end
 
 # Validates the header of a volume and updates it to match the volume's contents
