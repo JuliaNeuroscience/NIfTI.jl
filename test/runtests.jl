@@ -460,6 +460,39 @@ end
     end
 end
 
+@testset "volume on the grid of another volume" begin
+    ext = NIfTI.NIfTIExtension(Int32(6), collect(UInt8, 1:8))
+    raw = reshape(Int16.(1:48), 2, 3, 4, 2)
+    for nifti2 in (false, true)
+        path = joinpath(mktempdir(), "vol.nii")
+        niwrite(path, NIVolume(raw, [ext]; nifti2=nifti2, scl_slope=2, scl_inter=1, cal_max=97, time_step=1.5,
+            orientation=Float32[0 0 2 -2; -3 0 0 3; 0 -4 0 4], descrip="text"))
+        vol = niread(path)
+        before = sprint(write, vol)
+
+        # the values are not scaled again
+        for data in (Float32.(vol), vol[:, :, :, 1], vol .> 50, ComplexF32.(vol), vol)
+            new = NIVolume(data, vol)
+            @test new == data && size(new) == size(data)
+            niwrite(path, new)
+            new = niread(path)
+            @test new == data
+            @test typeof(new.header) === typeof(vol.header)
+            @test getaffine(new) == getaffine(vol) && voxel_size(new.header) == voxel_size(vol.header)
+            @test new.header.descrip == vol.header.descrip && time_step(new.header) == time_step(vol.header)
+            @test new.header.cal_max == 0 && new.extensions[1].edata == ext.edata
+        end
+
+        # the volumes share no header or extensions
+        new = NIVolume(zeros(2, 3, 4), vol)
+        new.header.qoffset_x = 7
+        new.extensions[1].edata[1] = 0xff
+        empty!(new.extensions)
+        @test sprint(write, vol) == before
+        @test_throws ArgumentError NIVolume(zeros(ntuple(_ -> 1, 8)), vol)
+    end
+end
+
 @testset "extensions in both byte orders, with padding" begin
     data = rand(Int16, 2, 3, 4)
     exts = [NIfTI.NIfTIExtension(Int32(44), rand(UInt8, 24)), NIfTI.NIfTIExtension(Int32(6), rand(UInt8, 8))]
