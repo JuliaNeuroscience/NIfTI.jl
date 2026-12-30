@@ -298,7 +298,9 @@ end
 """
     niread(file; mmap=false, mode="r")
 
-Read a NIfTI file to a NIVolume. Set `mmap=true` to memory map the volume.
+Read a NIfTI file to a NIVolume. Set `mmap=true` to memory map the volume of an uncompressed file.
+With `mode="r+"`, changes of `raw` are then written to the file. Do not `niwrite` a memory-mapped
+volume to its own file, because this can destroy the data.
 """
 function niread(file::AbstractString; mmap::Bool=false, mode::AbstractString="r")
     io, hdr, swapped, ex = open_data(file, mode)

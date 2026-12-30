@@ -22,6 +22,19 @@ To mmap the NIfTI file:
 ni = niread("my.nii", mmap=true)
 ```
 
+Add `mode="r+"` to write changes of `ni.raw` to the file. To create a volume that does not fit into
+memory, write zeros, for example with [FillArrays.jl](https://github.com/JuliaArrays/FillArrays.jl),
+and fill the file afterwards:
+
+```julia
+using FillArrays
+niwrite("large.nii", NIVolume(Zeros{Float32}(512, 512, 300, 200)))
+ni = niread("large.nii", mmap=true, mode="r+")
+ni.raw[:, :, :, 1] .= 1
+```
+
+Do not `niwrite` a memory-mapped volume to its own file, because this can destroy the data.
+
 To read only the header, also of a gzipped file:
 
 ```julia
