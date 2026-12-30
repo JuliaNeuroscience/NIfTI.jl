@@ -15,7 +15,8 @@ include("headers.jl")
 An `N`-dimensional NIfTI volume, with raw data of type 
 `R`. Note that if `R <: Number`, it will be converted to `Float32`. Additionally, the header is automatically
 updated to be consistent with the raw volume.
-The constructor builds a NIfTI-1 header, or a NIfTI-2 header with `nifti2=true`.
+The constructor builds a NIfTI-1 header, or a NIfTI-2 header with `nifti2=true`, which is needed for
+a dimension above 32767.
 
 # Members
 - `header`: a `NIfTIHeader`
@@ -136,6 +137,7 @@ function NIVolume(
     q = method2 ? Float64.((quatern_b, quatern_c, quatern_d, qoffset_x, qoffset_y, qoffset_z, q3[7], q3[8], q3[9], qf)) : q3
     voxsize = voxel_size === nothing ? (q[7], q[8], q[9]) : voxel_size
 
+    nifti2 || check_nifti1_size(size(raw))
     dim = to_dim_i16(size(raw))
     pixdim = (q[10], voxsize..., time_step, 0, 0, 0)
     srow_x = ntuple(j -> srow[1, j], Val(4))
@@ -190,6 +192,7 @@ end
 
 # Validates the header of a volume and updates it to match the volume's contents
 function niupdate(vol::NIVolume{T,N,R}) where {T,N,R}
+    vol.header isa NIfTI1Header && check_nifti1_size(size(vol.raw))
     vol.header.dim = to_dim_i16(size(vol.raw))
     vol.header.datatype = eltype_to_int16(eltype(R))
     vol.header.bitpix = nibitpix(eltype(R))

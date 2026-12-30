@@ -226,6 +226,13 @@ function to_dim_i16(x::NTuple{N}) where {N}
     end
 end
 
+# NIfTI-1 stores the dimensions as Int16
+function check_nifti1_size(sz)
+    n = maximum(sz; init=0)
+    n <= typemax(Int16) || throw(ArgumentError("a NIfTI-1 header cannot store a dimension of $n, the " *
+        "largest is 32767. Use `NIVolume(raw; nifti2=true)` for a volume with a new NIfTI-2 header"))
+end
+
 #=
 to_spatial_units(x::Int8) = _to_spatial_units(x & 0x07)
 @inline function _to_spatial_units(x::UInt8)
