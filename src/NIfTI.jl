@@ -106,7 +106,7 @@ function NIVolume(
         raw = Int16[]
         t = Int16
     else
-        t = T === Bool ? UInt8 : T
+        t = T
     end
 
     if extensions === nothing
@@ -173,10 +173,8 @@ end
 # Validates the header of a volume and updates it to match the volume's contents
 function niupdate(vol::NIVolume{T,N,R}) where {T,N,R}
     vol.header.dim = to_dim_i16(size(vol.raw))
-    # A Bool volume is stored as UInt8, unless the header asks for one bit per voxel (DT_BINARY)
-    S = eltype(R) === Bool && vol.header.datatype != 1 ? UInt8 : eltype(R)
-    vol.header.datatype = eltype_to_int16(S)
-    vol.header.bitpix = nibitpix(S)
+    vol.header.datatype = eltype_to_int16(eltype(R))
+    vol.header.bitpix = nibitpix(eltype(R))
     vol.header.vox_offset = vol.header.sizeof_hdr + 4 + mapreduce(esize, +, vol.extensions; init=0)
     vol
 end
@@ -196,7 +194,7 @@ function write(io::IO, vol::NIVolume)
     write(io, hdr)
     write(io, vol.extensions)
     if eltype(vol.raw) == Bool
-        hdr.datatype == 1 ? write(io, BitArray(vol.raw)) : write(io, Array{UInt8}(vol.raw))
+        write(io, BitArray(vol.raw))
     else
         # `write` of a NIVolume would add its header
         write(io, vol.raw isa NIVolume ? collect(vol.raw) : vol.raw)
@@ -208,9 +206,8 @@ end
 
 Write a NIVolume to a file specified by `path`.
 
-A `Bool` volume is written as `UInt8`, which other programs can read, and is read back as `UInt8`.
-For one bit per voxel (`DT_BINARY`), which few programs support, set `vol.header.datatype = 1`
-before writing. A volume read from such a file has it set and is written the same way.
+A `Bool` volume is written with one bit per voxel (`DT_BINARY`), which few programs support. For a
+mask that other programs can read, write `NIVolume(UInt8.(mask))`.
 
 A volume that the header cannot describe, for example with an unsupported element type or more than
 7 dimensions, is an error and leaves an existing file at `path` unchanged.
