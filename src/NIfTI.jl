@@ -170,6 +170,22 @@ function NIVolume(
     NIVolume(hdr, extensions, raw)
 end
 
+"""
+    NIVolume(data::AbstractArray, vol::NIVolume)
+
+A new volume with `data` on the grid of `vol`, for example a result computed from `vol`.
+
+The position, voxel sizes and other header fields and the extensions are copied from `vol`; the
+first three dimensions of `data` should be those of `vol`. The scaling and the display range
+(`cal_min`, `cal_max`) are reset, because they describe the values of `vol`.
+"""
+function NIVolume(data::AbstractArray{<:Number}, vol::NIVolume)
+    hdr = copy(vol.header)
+    hdr.scl_slope = 1
+    hdr.scl_inter = hdr.cal_min = hdr.cal_max = 0
+    return niupdate(NIVolume(hdr, copy(vol.extensions), data))
+end
+
 # Validates the header of a volume and updates it to match the volume's contents
 function niupdate(vol::NIVolume{T,N,R}) where {T,N,R}
     vol.header.dim = to_dim_i16(size(vol.raw))

@@ -25,6 +25,7 @@ function check(path::String, data::Array{T,3}, nifti2::Bool, quatern_d::Float32)
     # the volume type is stated by the caller, with more dimensions than the file has
     read = niread(path, NIVolume{ComplexF32,5})
     ok &= size(read) == (size(data)..., 1, 1) && vec(read.raw) == vec(data) && read[2, 1, 1, 1, 1] == data[2]
+    ok &= getaffine(NIVolume(Float32.(real.(data)), vol)) == getaffine(vol)
     println(Core.stdout, path, ok ? ": OK" : ": FAIL")
     return ok
 end

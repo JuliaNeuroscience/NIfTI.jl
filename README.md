@@ -47,5 +47,10 @@ To write a volume:
 niwrite("my.nii", ni)
 ```
 
+To write a result with the position and voxel size of the volume it was computed from:
+```julia
+niwrite("result.nii", NIVolume(result, ni))
+```
+
 It is also possible to construct a new volume from scratch; see the
 `NIVolume` constructor in the source for documentation.
