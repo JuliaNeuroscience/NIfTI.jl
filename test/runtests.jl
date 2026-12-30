@@ -654,7 +654,9 @@ end
     @test voxel_size(micron.header) === (1.0, 0.5, 0.25)
     # a dimension beyond the Int16 range of NIfTI-1
     long = zeros(UInt8, 40_000)
-    @test_throws InexactError NIVolume(long)
+    @test_throws "nifti2=true" NIVolume(long)
+    @test_throws ArgumentError niwrite(joinpath(dir, "long.nii"), NIVolume(NIVolume([1]).header, long))
+    @test NIVolume(long[1:32767]).header.dim[2] == 32767
     niwrite(joinpath(dir, "long.nii"), NIVolume(long; nifti2=true))
     @test size(niread(joinpath(dir, "long.nii"))) == (40_000,)
 end
