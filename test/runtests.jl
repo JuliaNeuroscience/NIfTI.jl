@@ -567,6 +567,51 @@ end
     end
 end
 
+@testset "NIfTI-1 header from another header" begin
+    fields(h) = [f => getfield(h, f) for f in fieldnames(typeof(h))]
+    raw = reshape(Int16.(1:24), 2, 3, 4)
+    new(nifti2) = NIVolume(raw; nifti2=nifti2, voxel_size=(0.1, 2, 3), time_step=1.5, dim_info=(1, 2, 3),
+        orientation=Float32[0 0 2 -2; -3 0 0 3; 0 -4 0 4], scl_slope=0.3, scl_inter=-1, intent_code=1005,
+        intent_p1=0.7, intent_name="name", slice_code=3, slice_duration=0.2, toffset=4, cal_max=9,
+        cal_min=-9, descrip="text", aux_file="aux", xyzt_units=10).header
+    h1, h2 = new(false), new(true)
+    before = fields(h2)
+    @test fields(NIfTI.NIfTI1Header(h2)) == fields(h1)
+    @test fields(h2) == before
+
+    for h in (h1, h2)
+        c = copy(h)
+        @test typeof(c) === typeof(h) && fields(c) == fields(h)
+        c.descrip = ntuple(_ -> 0x01, 80)
+        @test h.descrip[1] == UInt8('t')
+    end
+    c = NIfTI.NIfTI1Header(h1)
+    @test c !== h1 && fields(c) == fields(h1)
+
+    # a NIfTI-2 file written as NIfTI-1
+    ext = NIfTI.NIfTIExtension(Int32(6), collect(UInt8, 1:8))
+    path = tempname() * ".nii"
+    niwrite(path, NIVolume(h2, [ext], raw))
+    vol = niread(path)
+    niwrite(path, NIVolume(NIfTI.NIfTI1Header(vol.header), vol.extensions, vol.raw))
+    vol1 = niread(path)
+    @test vol1.header isa NIfTI.NIfTI1Header
+    @test vol1.raw == raw && vol1 ≈ vol && getaffine(vol1) == getaffine(vol)
+    @test vol1.extensions[1].edata == ext.edata
+
+    # the limits of NIfTI-1
+    for (field, good, bad) in ((:dim, (1, 32767, 1, 1, 1, 1, 1, 1), (1, 32768, 1, 1, 1, 1, 1, 1)),
+                               (:intent_code, 32767, 40_000), (:slice_end, 32767, 32768), (:slice_code, 255, -1),
+                               (:scl_slope, 1e-37, 1e-50), (:scl_slope, 0, 1e-40), (:scl_slope, -1e38, -1e50),
+                               (:srow_x, (1, 1e-50, 0, 1e38), (1, 0, 0, 1e39)), (:cal_max, Inf, 1e39))
+        h = copy(h2)
+        setproperty!(h, field, good)
+        @test getfield(NIfTI.NIfTI1Header(h), field) == Float32.(good)
+        setproperty!(h, field, bad)
+        @test_throws ArgumentError NIfTI.NIfTI1Header(h)
+    end
+end
+
 @testset "NIfTI-2 output" begin
     @test voxel_size(niread(joinpath(dirname(@__FILE__), "data/example_nifti2.nii.gz")).header)[1:2] == (2, 2)
     raw = reshape(Float32.(1:24), 2, 3, 4)
