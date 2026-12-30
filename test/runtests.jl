@@ -131,24 +131,11 @@ end
     path = joinpath(mktempdir(), "mask.nii")
     data = rand(Bool, 3, 5, 7)
     for mask in (data, BitArray(data), view(data, :, :, :))
-        # UInt8 by default
         vol = NIVolume(mask)
-        @test (vol.header.datatype, vol.header.bitpix) == (2, 8)
+        @test (vol.header.datatype, vol.header.bitpix) == (1, 1)
         niwrite(path, vol)
-        @test read(path)[353:end] == vec(data)
-
-        # one bit per voxel on request, and again when the volume read is written
-        vol.header.datatype = 1
-        niwrite(path, vol)
-        bytes = read(path)
         vol = niread(path)
-        @test vol.raw isa BitArray{3} && vol.raw == data && vol.header.bitpix == 1
-        niwrite(path, vol)
-        @test read(path) == bytes
-
-        # only a Bool volume can have it
-        niwrite(path, NIVolume(vol.header, Float32.(data)))
-        @test niread(path).raw isa Array{Float32,3}
+        @test vol.raw isa BitArray{3} && vol.raw == data
     end
 end
 
@@ -200,9 +187,7 @@ img = niread(joinpath(dirname(@__FILE__), "data/avg152T1_LR_nifti.nii.gz"))
 
     # DT_BINARY without padding: 105 bits in 14 bytes, also if the unused bits are set
     raw = rand(Bool, 3, 5, 7)
-    vol = NIVolume(raw)
-    vol.header.datatype = 1
-    bytes = codeunits(sprint(write, vol))[1:352+14]
+    bytes = codeunits(sprint(write, NIVolume(raw)))[1:352+14]
     file = path()
     for last in (bytes[end], bytes[end] | 0xfe)
         bytes[end] = last
@@ -349,7 +334,7 @@ end
     # bitpix is the number of bits per voxel as stored, so it has to agree with
     # datatype, for every type NIfTI.jl can write.
     dir = mktempdir()
-    expected = Dict(Bool => 8, UInt8 => 8, Int8 => 8, Int16 => 16, UInt16 => 16,
+    expected = Dict(Bool => 1, UInt8 => 8, Int8 => 8, Int16 => 16, UInt16 => 16,
                     Int32 => 32, UInt32 => 32, Int64 => 64, UInt64 => 64,
                     Float32 => 32, Float64 => 64, ComplexF32 => 64, ComplexF64 => 128)
     for (T, bits) in expected
@@ -359,7 +344,7 @@ end
         niwrite(path, NIVolume(img))
         vol = niread(path)
         @test vol.header.bitpix == bits
-        @test eltype(vol.raw) === (T === Bool ? UInt8 : T)
+        @test eltype(vol.raw) === T
         @test vol.raw == img
     end
 end

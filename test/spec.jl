@@ -80,11 +80,6 @@ end
     for T in (Float32, Bool), sz in ((5,), (2, 3, 4), (2, 3, 4, 2)), nifti2 in (false, true), gz in (false, true)
         @test spec_violations(NIVolume(rand(T, sz...); nifti2=nifti2), gz) == String[]
     end
-    for nifti2 in (false, true)
-        vol = NIVolume(rand(Bool, 2, 3, 4); nifti2=nifti2)
-        vol.header.datatype = 1 # one bit per voxel
-        @test spec_violations(vol, false) == String[]
-    end
     exts = ([NIfTI.NIfTIExtension(Int32(6), UInt8[1, 2, 3])],
             [NIfTI.NIfTIExtension(Int32(4), rand(UInt8, 20)), NIfTI.NIfTIExtension(Int32(6), UInt8[])])
     for ext in exts, nifti2 in (false, true)
