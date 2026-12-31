@@ -559,7 +559,7 @@ end
         ext = [sprint(write, order(Int32(NIfTI.esize(ex))), order(ex.ecode), ex.edata) for ex in exts]
         extender = UInt8[1, 0, 0, 0]
         # what follows the header, and the number of extensions in it
-        for (rest, n) in (((extender, ext...), 2), ((extender, ext[1], ext[2][1:12]), 1),
+        for (rest, n) in (((extender, ext...), 2), ((extender, ext[1], codeunits(ext[2])[1:12]), 1),
                           ((zeros(UInt8, 4), ext...), 0), ((UInt8[1, 0],), 0))
             write(path, header, rest...)
             open(io -> write(io, read(path)), GzipCompressorStream, path * ".gz", "w")
