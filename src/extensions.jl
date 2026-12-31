@@ -89,14 +89,15 @@ On-disk size of an extension in bytes: the 8 bytes of `esize` and `ecode` plus
 esize(ex::NIfTIExtension) = (8 + length(ex.edata) + 15) & ~15
 
 # Reads the extender and the extensions in the `n` bytes between it and the volume. `swapped` states
-# that the byte order of the file is not the native one; it does not apply to `edata`.
-function read_extensions(io, n, swapped::Bool=false)
+# that the byte order of the file is not the native one; it does not apply to `edata`. Without
+# `strict`, reading ends at the first invalid size instead of an error.
+function read_extensions(io, n, swapped::Bool=false, strict::Bool=true)
     ret = NIfTIExtension[]
     eof(io) && return ret
     extender = ltoh(read(io, Int32)) # nonzero lowest byte: extensions follow
     left = n > 0 ? trunc(Int, n) : 0
     # NIfTI.jl 0.6.3 and older wrote the size of the first extension here, and a wrong vox_offset
-    extender & 0xff != 1 && 8 <= extender <= left + 4 &&
+    strict && extender & 0xff != 1 && 8 <= extender <= left + 4 &&
         error("no valid header extender, the file may come from NIfTI.jl 0.6.3 or older")
     while extender & 0xff != 0 && left >= 8
         esize = read(io, Int32)
@@ -106,7 +107,8 @@ function read_extensions(io, n, swapped::Bool=false)
         end
         left -= 8
         esize == 0 && break # zero padding
-        0 <= esize - 8 <= left || error("invalid header extension with a size of $esize bytes")
+        0 <= esize - 8 <= left ||
+            (strict ? error("invalid header extension with a size of $esize bytes") : break)
         push!(ret, NIfTIExtension(ecode, read!(io, Array{UInt8}(undef, esize - 8))))
         left -= esize - 8
     end

@@ -265,11 +265,15 @@ function open_data(file::AbstractString, mode::AbstractString)
     io = niopen(file, mode)
     try
         hdr, swapped = read_header(io)
-        # in Float64, because the difference is not always exact in Float32
-        ex = read_extensions(io, Float64(hdr.vox_offset) - hdr.sizeof_hdr - 4, swapped)
         if hdr.magic === NP1_MAGIC || hdr.magic === NP2_MAGIC
+            # in Float64, because the difference is not always exact in Float32
+            ex = read_extensions(io, Float64(hdr.vox_offset) - hdr.sizeof_hdr - 4, swapped)
             return io, hdr, swapped, ex
         end
+        # In a .hdr/.img pair the extensions end with the .hdr file. An ANALYZE header has none.
+        rest = hdr.magic === NI1_MAGIC || hdr.magic === NI2_MAGIC ? read(io) : UInt8[]
+        ex = length(rest) < 4 ? NIfTIExtension[] :
+             read_extensions(IOBuffer(rest), length(rest) - 4, swapped, false)
         close(io)
         io = niopen(hdr_to_img(file), mode)
         # counted from the start of the .img file

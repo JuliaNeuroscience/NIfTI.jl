@@ -544,6 +544,44 @@ end
     end
 end
 
+@testset "extensions of a .hdr/.img pair" begin
+    data = rand(Int16, 2, 3, 4)
+    exts = [NIfTI.NIfTIExtension(Int32(44), rand(UInt8, 24)), NIfTI.NIfTIExtension(Int32(6), rand(UInt8, 8))]
+    stem = tempname()
+    path = stem * ".hdr"
+    for nifti2 in (false, true), swapped in (false, true), vox_offset in (0, 368)
+        order = swapped ? bswap : identity
+        hdr = NIfTI.niupdate(NIVolume(data; nifti2=nifti2)).header
+        hdr.magic = nifti2 ? NIfTI.NI2_MAGIC : NIfTI.NI1_MAGIC
+        hdr.vox_offset = vox_offset
+        write(stem * ".img", zeros(UInt8, vox_offset), order.(data))
+        header = sprint(write, swapped ? NIfTI.byteswap(hdr) : hdr)
+        ext = [sprint(write, order(Int32(NIfTI.esize(ex))), order(ex.ecode), ex.edata) for ex in exts]
+        extender = UInt8[1, 0, 0, 0]
+        # what follows the header, and the number of extensions in it
+        for (rest, n) in (((extender, ext...), 2), ((extender, ext[1], ext[2][1:12]), 1),
+                          ((zeros(UInt8, 4), ext...), 0), ((UInt8[1, 0],), 0))
+            write(path, header, rest...)
+            open(io -> write(io, read(path)), GzipCompressorStream, path * ".gz", "w")
+            niwrite(stem * ".nii", niread(path))
+            for vol in (niread(path), niread(path * ".gz"), niread(stem * ".nii"))
+                @test vol.raw == data
+                @test [ex.ecode for ex in vol.extensions] == [44, 6][1:n]
+                @test [ex.edata for ex in vol.extensions] == [ex.edata for ex in exts[1:n]]
+            end
+        end
+    end
+
+    # an ANALYZE header has no magic string, and what follows it is not an extension
+    hdr = NIfTI.niupdate(NIVolume(data)).header
+    hdr.magic = (0x00, 0x00, 0x00, 0x00)
+    hdr.vox_offset = 0
+    write(stem * ".img", data)
+    write(path, sprint(write, hdr), sprint(write, exts))
+    @test niread(path).raw == data
+    @test isempty(niread(path).extensions)
+end
+
 @testset "the volume starts at vox_offset" begin
     data = rand(Float32, 2, 3, 4)
     for nifti2 in (false, true)
