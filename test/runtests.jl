@@ -215,6 +215,15 @@ img = niread(joinpath(dirname(@__FILE__), "data/avg152T1_LR_nifti.nii.gz"))
         end
     end
 
+    # a mask with axes that do not start at 1, as UInt8 and with one bit per voxel
+    rows = Base.IdentityUnitRange(2:3)
+    for mask in (view(rand(Bool, 4), rows), view(rand(Bool, 4, 4), rows, :)), datatype in (2, 1)
+        vol = NIVolume(mask)
+        vol.header.datatype = datatype
+        niwrite(file, vol)
+        @test niread(file).raw == collect(mask)
+    end
+
     # reference files: dual storage and big endian
     for file in (NII, HDR, GZIPPED_HDR)
         @test niread(file, NIVolume{Float32,4}).raw == niread(file).raw

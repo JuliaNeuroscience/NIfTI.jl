@@ -196,7 +196,8 @@ function write(io::IO, vol::NIVolume)
     write(io, hdr)
     write(io, vol.extensions)
     if eltype(vol.raw) == Bool
-        hdr.datatype == 1 ? write(io, BitArray(vol.raw)) : write(io, Array{UInt8}(vol.raw))
+        mask = collect(vol.raw) # its axes start at 1, which the conversions below need
+        hdr.datatype == 1 ? write(io, BitArray(mask)) : write(io, Array{UInt8}(mask))
     else
         # `write` of a NIVolume would add its header
         write(io, vol.raw isa NIVolume ? collect(vol.raw) : vol.raw)
