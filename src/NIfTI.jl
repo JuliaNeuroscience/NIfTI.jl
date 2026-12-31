@@ -4,6 +4,8 @@ using CodecZlib, Mmap, MappedArrays, TranscodingStreams
 
 import Base.getindex, Base.size, Base.ndims, Base.length, Base.write, Base64
 export NIVolume, niread, niwrite, voxel_size, time_step, vox, getaffine, setaffine
+# `public` is a syntax error before Julia 1.11
+VERSION >= v"1.11" && eval(Expr(:public, :NIfTIHeader, :NIfTIExtension))
 
 include("parsers.jl")
 include("extensions.jl")

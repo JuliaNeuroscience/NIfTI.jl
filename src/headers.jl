@@ -190,6 +190,9 @@ A union of both NIfTI header data structures.
 Most code should be written to be compatible with both headers in mind so that
 functions work generically across versions (e.g., `foo(::NIfTIHeader)`).
 
+The fields have the names of the specification. `niread(file, NIfTI.NIfTIHeader)` reads the header
+of a file, and `write(io, header)` writes a header in native byte order.
+
 See also: [`NIfTI1Header`](@ref), [`NIfTI2Header`](@ref)
 """
 const NIfTIHeader = Union{NIfTI1Header, NIfTI2Header}
