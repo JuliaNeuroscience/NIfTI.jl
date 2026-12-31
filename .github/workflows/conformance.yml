@@ -1,0 +1,41 @@
+name: Conformance
+on:
+  schedule:
+    - cron: '20 4 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'test/conformance/**'
+      - '.github/workflows/conformance.yml'
+permissions:
+  contents: read
+jobs:
+  conformance:
+    name: nibabel and nifti_clib
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1'
+      - uses: julia-actions/cache@v3
+      - uses: julia-actions/julia-buildpkg@v1
+      - name: Install nibabel and nifti_tool
+        run: |
+          python3 -m venv venv
+          venv/bin/pip install nibabel
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends nifti-bin
+          mkdir -p out/nibabel out/julia out/clib
+      - name: Read files from nibabel and write them again
+        run: |
+          venv/bin/python test/conformance/check.py write out/nibabel
+          julia --project test/conformance/roundtrip.jl out/nibabel out/julia
+      - name: Compare with nibabel
+        run: venv/bin/python test/conformance/check.py check out/nibabel out/julia
+      - name: Compare after a copy by nifti_clib
+        run: |
+          for file in out/julia/*; do
+            nifti_tool -copy_im -prefix "out/clib/${file##*/}" -infiles "$file"
+          done
+          venv/bin/python test/conformance/check.py check-values out/nibabel out/clib
