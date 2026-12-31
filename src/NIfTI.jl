@@ -107,7 +107,7 @@ function NIVolume(
         raw = Int16[]
         t = Int16
     else
-        t = T
+        t = T === Bool ? UInt8 : T
     end
 
     if extensions === nothing
@@ -194,8 +194,10 @@ end
 function niupdate(vol::NIVolume{T,N,R}) where {T,N,R}
     vol.header isa NIfTI1Header && check_nifti1_size(size(vol.raw))
     vol.header.dim = to_dim_i16(size(vol.raw))
-    vol.header.datatype = eltype_to_int16(eltype(R))
-    vol.header.bitpix = nibitpix(eltype(R))
+    # A Bool volume is stored as UInt8, unless the header asks for one bit per voxel (DT_BINARY)
+    S = eltype(R) === Bool && vol.header.datatype != 1 ? UInt8 : eltype(R)
+    vol.header.datatype = eltype_to_int16(S)
+    vol.header.bitpix = nibitpix(S)
     vol.header.vox_offset = vol.header.sizeof_hdr + 4 + mapreduce(esize, +, vol.extensions; init=0)
     vol
 end
@@ -215,7 +217,8 @@ function write(io::IO, vol::NIVolume)
     write(io, hdr)
     write(io, vol.extensions)
     if eltype(vol.raw) == Bool
-        write(io, BitArray(vol.raw))
+        mask = collect(vol.raw) # its axes start at 1, which the conversions below need
+        hdr.datatype == 1 ? write(io, BitArray(mask)) : write(io, Array{UInt8}(mask))
     else
         # `write` of a NIVolume would add its header
         write(io, vol.raw isa NIVolume ? collect(vol.raw) : vol.raw)
@@ -227,8 +230,10 @@ end
 
 Write a NIVolume to a file specified by `path`.
 
-A `Bool` volume is written with one bit per voxel (`DT_BINARY`), which few programs support. For a
-mask that other programs can read, write `NIVolume(UInt8.(mask))`.
+A `Bool` volume is written as `UInt8`, which other programs can read, and is read back as `UInt8`;
+`vol.raw .!= 0` is a mask again. For one bit per voxel (`DT_BINARY`), which few programs support,
+set `vol.header.datatype = 1` before writing. A volume read from such a file has it set and is
+written the same way.
 
 A volume that the header cannot describe, for example with an unsupported element type or more than
 7 dimensions, is an error and leaves an existing file at `path` unchanged.
